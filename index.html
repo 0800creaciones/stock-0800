@@ -338,8 +338,7 @@
         </div>
       </div>
       <div class="controls">
-        <select id="userSelect" aria-label="Usuario activo" onchange="cambiarUsuarioActivo()"></select>
-        <button class="secondary sm" onclick="abrirModalUsuarios()" title="Usuarios">👥</button>
+        
         <button class="secondary sm" onclick="abrirModalConfig()" title="Configurar negocio">⚙️</button>
         <button class="secondary sm" onclick="cargarTodo()" title="Actualizar">↻</button>
       </div>
@@ -576,23 +575,16 @@
     }
 
     async function cargarPromosRemotasSiExisten() {
-      try {
-        const remotas = await apiGet("promociones?order=id.asc");
-        if (Array.isArray(remotas)) {
-          const mapeadas = remotas.map(r => ({
+      const remotas = await apiGet("promociones?order=id.asc");
+      state.promociones = Array.isArray(remotas)
+        ? remotas.map(r => ({
             id: r.id,
             nombre: r.nombre || "Promo",
             descripcion: r.descripcion || "",
             precio_final: Number(r.precio_final || 0),
             componentes: normalizarComponentes(r.componentes ?? r.componentes_json)
-          }));
-          state.promociones = mapeadas;
-          guardarLocal(LS_PROMOS, mapeadas);
-          return;
-        }
-      } catch (_) {}
-      const locales = leerLocal(LS_PROMOS, []);
-      state.promociones = Array.isArray(locales) ? locales : [];
+          }))
+        : [];
     }
 
     function cambiarTab(tab) {
@@ -636,10 +628,30 @@
         state.movimientosCaja = movCaja || [];
         state.clientes = clientes || [];
         state.productos = prods || [];
+        for (const pRem of state.productos) {
+          if (pRem.cantidad_mayorista !== undefined || pRem.precio_mayorista !== undefined) {
+            const pk = String(pRem.id ?? pRem.nombre ?? "");
+            const cM = Number(pRem.cantidad_mayorista || 0) || 0;
+            const pM = Number(pRem.precio_mayorista || 0) || 0;
+            state.mayorista[pk] = { cantidad_minima: cM, precio_mayorista: pM };
+          }
+        }
+        state.mayorista = {};
+        const mayRows = await apiGet("precios_mayoristas?order=id.asc");
+        if (Array.isArray(mayRows)) {
+          for (const mRow of mayRows) {
+            const pk = String(mRow.producto_key || mRow.producto_id || "").trim();
+            if (pk) {
+              state.mayorista[pk] = {
+                cantidad_minima: Number(mRow.cantidad_minima || 0) || 0,
+                precio_mayorista: Number(mRow.precio_mayorista || 0) || 0
+              };
+            }
+          }
+        }
         state.vinilos = vins || [];
         state.proveedores = provs || [];
         state.movimientos = movs || [];
-        state.mayorista = leerLocal(LS_MAYORISTA, {});
         state.carrito = leerLocal(LS_CARRITO, []);
 
         await cargarPromosRemotasSiExisten();
@@ -706,8 +718,8 @@
       if (!prod) return { cantidad_minima: 0, precio_mayorista: 0 };
       const key = String(prod.id ?? prod.nombre ?? "");
       const localCfg = state.mayorista[key] || {};
-      const cantMin = Number(localCfg.cantidad_minima ?? prod.cantidad_mayorista ?? 0) || 0;
-      const precioMay = Number(localCfg.precio_mayorista ?? prod.precio_mayorista ?? 0) || 0;
+      const cantMin = Number(prod.cantidad_mayorista !== undefined && prod.cantidad_mayorista !== null ? prod.cantidad_mayorista : (localCfg.cantidad_minima ?? 0)) || 0;
+      const precioMay = Number(prod.precio_mayorista !== undefined && prod.precio_mayorista !== null ? prod.precio_mayorista : (localCfg.precio_mayorista ?? 0)) || 0;
       return { cantidad_minima: cantMin, precio_mayorista: precioMay };
     }
 
@@ -916,7 +928,7 @@
                   · ${esc(tituloMov)}
                 </div>
                 <div class="sub">
-                  ${esc(m.fecha)} · Usuario: ${esc(m.usuario || "Dante")}
+                  ${esc(m.fecha)}
                   ${m.cliente_nombre ? ` · Cliente: ${esc(m.cliente_nombre)}` : ""}
                   ${m.detalle && tituloMov !== m.detalle ? ` · ${esc(m.detalle)}` : ""}
                 </div>
@@ -1354,7 +1366,7 @@
     async function ejecutarVentaItems(items, desc, limpiarCarrito) {
       const cliente = document.getElementById("vCliente").value || "X";
       const detalleExtra = document.getElementById("vDetalle").value.trim();
-      const usuario = document.getElementById("userSelect").value;
+      const usuario = "Sistema";
 
       const reqP = {};
       const reqV = {};
@@ -1528,7 +1540,7 @@
       const baseConcepto = document.getElementById("mCajaConcepto").value.trim() || (tipo === "RETIRO_PERSONAL" ? "Retiro personal" : "Ingreso a caja");
       const concepto = `[${medio}] ${baseConcepto}`;
       const detalle = document.getElementById("mCajaDetalle").value.trim();
-      const usuario = document.getElementById("userSelect").value;
+      const usuario = "Sistema";
 
       if (!monto || monto <= 0) {
         alert("Ingresá un monto mayor a 0.");
@@ -1599,7 +1611,7 @@
       if (!mov) return;
       const medio = document.getElementById("mSenaMedio").value || "EFECTIVO";
       const montoRestante = parseFloat(document.getElementById("mSenaMonto").value);
-      const usuario = document.getElementById("userSelect").value;
+      const usuario = "Sistema";
 
       if (!montoRestante || montoRestante <= 0) {
         alert("Ingresá un monto restante válido mayor a 0.");
@@ -2004,18 +2016,65 @@
       }
       try {
         let savedId = id;
+        const payloadConMay = { ...payload, cantidad_mayorista: mayCant, precio_mayorista: mayPrecio };
+        let mayRemotoOk = false;
+        let mayRemotoErr = "";
         if (id) {
-          await apiPatch(`productos?id=eq.${id}`, payload);
+          try {
+            await apiPatch(`productos?id=eq.${id}`, payloadConMay);
+            mayRemotoOk = true;
+          } catch (eMay) {
+            mayRemotoErr = eMay?.message || String(eMay);
+            await apiPatch(`productos?id=eq.${id}`, payload);
+          }
         } else {
-          const created = await apiPost("productos", payload);
+          let created;
+          try {
+            created = await apiPost("productos", payloadConMay);
+            mayRemotoOk = true;
+          } catch (eMay) {
+            mayRemotoErr = eMay?.message || String(eMay);
+            created = await apiPost("productos", payload);
+          }
           if (Array.isArray(created) && created[0]?.id) savedId = created[0].id;
         }
         const key = String(savedId ?? payload.nombre);
         state.mayorista[key] = { cantidad_minima: mayCant, precio_mayorista: mayPrecio };
         guardarLocal(LS_MAYORISTA, state.mayorista);
 
+        let mayTablaOk = false;
+        let mayTablaErr = "";
+        try {
+          await apiPost("precios_mayoristas", {
+            producto_key: key,
+            producto_id: typeof savedId === "number" ? savedId : null,
+            nombre_producto: payload.nombre,
+            cantidad_minima: mayCant,
+            precio_mayorista: mayPrecio
+          }, { "Prefer": "resolution=merge-duplicates,return=representation" });
+          mayTablaOk = true;
+        } catch (eTbl) {
+          mayTablaErr = eTbl?.message || String(eTbl);
+          try {
+            await apiPost("precios_mayoristas", {
+              producto_key: key,
+              cantidad_minima: mayCant,
+              precio_mayorista: mayPrecio
+            }, { "Prefer": "resolution=merge-duplicates,return=representation" });
+            mayTablaOk = true;
+          } catch (eTbl2) {
+            mayTablaErr = `${mayTablaErr} | ${eTbl2?.message || String(eTbl2)}`;
+          }
+        }
+
         cerrarModal();
         await cargarTodo();
+        if (!(mayRemotoOk || mayTablaOk)) {
+          alert(
+            "El producto se guardó, pero NO se pudo sincronizar el precio mayorista con Supabase (por eso el otro usuario no lo verá):\n\n" +
+            (mayTablaErr || mayRemotoErr)
+          );
+        }
       } catch (err) {
         alert(`Error al guardar producto: ${err.message}`);
       }
@@ -2148,7 +2207,7 @@
       const accion = document.getElementById("movAccion").value;
       const cant = parseFloat(document.getElementById("movCantidad").value);
       const nota = document.getElementById("movNota").value.trim();
-      const usuario = document.getElementById("userSelect").value;
+      const usuario = "Sistema";
 
       if (!cant || cant <= 0) {
         alert("Ingresá una cantidad mayor a 0.");
@@ -2263,7 +2322,7 @@
                 <div class="name" style="color:${isOut ? "var(--danger-text)" : "var(--ok-text)"}">
                   ${isOut ? "-" : "+"}${fmtNum(m.cantidad)} ${esc(m.unidad)} · ${esc(m.item_nombre)}
                 </div>
-                <div class="sub">${esc(m.fecha)} · Usuario: ${esc(m.usuario || "Dante")} ${m.nota ? `· ${esc(m.nota)}` : ""}</div>
+                <div class="sub">${esc(m.fecha)} ${m.nota ? `· ${esc(m.nota)}` : ""}</div>
               </div>
             </div>
           `;
