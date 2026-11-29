@@ -441,6 +441,32 @@
         .replace(/'/g, "&#39;");
     }
 
+    function calcularSaldosPorMedio(movsCaja, saldoTotalCaja) {
+      let efIn = 0, efOut = 0, trIn = 0, trOut = 0;
+      for (const m of movsCaja || []) {
+        const tipo = String(m.tipo || "");
+        const monto = Number(m.monto || 0);
+        const medio = extraerMedioPago(m);
+        if (tipo === "VENTA" || tipo === "DEVOLUCION" || tipo === "INGRESO_CAJA" || tipo === "DEVOLUCION_INGRESO") {
+          if (medio === "TRANSFERENCIA") trIn += monto;
+          else if (medio === "EFECTIVO") efIn += monto;
+        } else if (tipo === "RETIRO_PERSONAL") {
+          if (medio === "TRANSFERENCIA") trOut += monto;
+          else efOut += monto;
+        }
+      }
+      let saldoEf = round2(Math.max(0, efIn - efOut));
+      let saldoTr = round2(Math.max(0, trIn - trOut));
+      const totalCalc = round2(saldoEf + saldoTr);
+      const totalReal = round2(Math.max(0, Number(saldoTotalCaja || 0)));
+      if (Math.abs(totalCalc - totalReal) >= 0.01 && totalCalc > totalReal) {
+        const factor = totalReal / totalCalc;
+        saldoEf = round2(saldoEf * factor);
+        saldoTr = round2(Math.max(0, totalReal - saldoEf));
+      }
+      return { efectivo: saldoEf, transferencia: saldoTr };
+    }
+
     function extraerMedioPago(mov) {
       const txt = `${mov?.detalle || ""} ${mov?.concepto || ""} ${mov?.motivo || ""}`.toUpperCase();
       if (txt.includes("[TRANSFERENCIA]")) return "TRANSFERENCIA";
@@ -450,8 +476,10 @@
 
     function esSenaPendiente(mov) {
       if (String(mov?.tipo || "") !== "VENTA") return false;
+      if (String(mov?.tipo_item || "") === "saldo_sena") return false;
       const txt = `${mov?.detalle || ""} ${mov?.concepto || ""} ${mov?.motivo || ""}`.toUpperCase();
-      return txt.includes("[SEÑA 50%") && !txt.includes("[SALDO COBRADO]");
+      if (txt.includes("[SALDO SEÑA / ENTREGADO]") || txt.includes("[SALDO COBRADO]")) return false;
+      return txt.includes("[SEÑA 50%");
     }
 
     function extraerRestanteSena(mov) {
@@ -696,23 +724,28 @@
 
     /* ======================== 1. CAJA / VENTAS + CARRITO + PROMOS ======================== */
     function renderCaja(main) {
-      let ventasTot = 0, retirosTot = 0, ingresosTot = 0, efectivoTot = 0, transfTot = 0, senasPendCount = 0;
+      let ventasTot = 0, retirosTot = 0, ingresosTot = 0, senasPendCount = 0, entregadosCount = 0;
       state.movimientosCaja.forEach(m => {
         const monto = Number(m.monto || 0);
-        const mp = extraerMedioPago(m);
+        const rawTxt = `${m.detalle || ""} ${m.concepto || ""} ${m.motivo || ""}`.toUpperCase();
         if (m.tipo === "VENTA") {
           ventasTot += monto;
-          if (mp === "EFECTIVO") efectivoTot += monto;
-          if (mp === "TRANSFERENCIA") transfTot += monto;
           if (esSenaPendiente(m)) senasPendCount += 1;
+          if (rawTxt.includes("[SALDO SEÑA / ENTREGADO]") || rawTxt.includes("[SALDO COBRADO]")) {
+            entregadosCount += 1;
+          }
         } else if (m.tipo === "RETIRO_PERSONAL") {
           retirosTot += monto;
         } else if (m.tipo === "DEVOLUCION_INGRESO" || m.tipo === "DEVOLUCION" || m.tipo === "INGRESO_CAJA") {
           ingresosTot += monto;
-          if (mp === "EFECTIVO") efectivoTot += monto;
-          if (mp === "TRANSFERENCIA") transfTot += monto;
         }
       });
+      const saldosMedio = calcularSaldosPorMedio(state.movimientosCaja, state.cajaSaldo);
+      const efectivoTot = saldosMedio.efectivo;
+      const transfTot = saldosMedio.transferencia;
+      const estadoSenaResumen = senasPendCount > 0
+        ? `Seña: ${senasPendCount}`
+        : `Pedido entregado: ${entregadosCount}`;
 
       const optsClientes = [`<option value="X" ${state.borradorVenta.cliente === "X" ? "selected" : ""}>X (Cliente ocasional)</option>`]
         .concat(state.clientes.map(c => `<option value="${esc(c.nombre)}" ${state.borradorVenta.cliente === c.nombre ? "selected" : ""}>${esc(c.nombre)}</option>`))
@@ -749,12 +782,18 @@
       main.innerHTML = `
         <div class="panel">
           <div class="saldo-box">
-            <div>
-              <div class="sub" style="font-weight:700;">SALDO ACTUAL EN CAJA</div>
-              <div class="saldo-valor">${fmtMoney(state.cajaSaldo)}</div>
-              <div class="saldo-stats">
-                Ventas: ${fmtMoney(ventasTot)} · Efectivo: ${fmtMoney(efectivoTot)} · Transf.: ${fmtMoney(transfTot)}<br/>
-                Retiros: ${fmtMoney(retirosTot)} · Ingresos: ${fmtMoney(ingresosTot)} · Señas pend.: ${senasPendCount}
+            <div class="row-actions" style="gap:20px;">
+              <div>
+                <div class="sub" style="font-weight:700;">SALDO ACTUAL EN CAJA</div>
+                <div class="saldo-valor">${fmtMoney(state.cajaSaldo)}</div>
+              </div>
+              <div>
+                <div class="sub" style="font-weight:700;">EFECTIVO</div>
+                <div class="saldo-valor">${fmtMoney(efectivoTot)}</div>
+              </div>
+              <div>
+                <div class="sub" style="font-weight:700;">TRANSFERENCIA</div>
+                <div class="saldo-valor" style="color:#93c5fd;">${fmtMoney(transfTot)}</div>
               </div>
             </div>
             <div class="row-actions">
@@ -1449,9 +1488,14 @@
 
     function abrirModalCaja(tipo) {
       const esRetiro = tipo === "RETIRO_PERSONAL";
+      const saldos = calcularSaldosPorMedio(state.movimientosCaja, state.cajaSaldo);
       abrirModal(`
         <h3>${esRetiro ? "Retirar dinero de caja" : "Ingresar / Devolver dinero"}</h3>
-        <div class="sub">Saldo disponible: <strong>${fmtMoney(state.cajaSaldo)}</strong></div>
+        <div class="sub">
+          Total: <strong>${fmtMoney(state.cajaSaldo)}</strong> ·
+          Efectivo: <strong>${fmtMoney(saldos.efectivo)}</strong> ·
+          Transf.: <strong>${fmtMoney(saldos.transferencia)}</strong>
+        </div>
         <div class="field">
           <label>Medio de pago *</label>
           <select id="mCajaMedio">
@@ -1490,9 +1534,17 @@
         alert("Ingresá un monto mayor a 0.");
         return;
       }
-      if (tipo === "RETIRO_PERSONAL" && monto > state.cajaSaldo) {
-        alert(`No podés retirar más del saldo disponible (${fmtMoney(state.cajaSaldo)}).`);
-        return;
+      if (tipo === "RETIRO_PERSONAL") {
+        const saldos = calcularSaldosPorMedio(state.movimientosCaja, state.cajaSaldo);
+        const dispMedio = medio === "EFECTIVO" ? saldos.efectivo : saldos.transferencia;
+        if (monto > dispMedio) {
+          alert(`No se puede realizar el retiro porque en ${medio} solo tenés ${fmtMoney(dispMedio)} ingresados y querés retirar ${fmtMoney(monto)}.`);
+          return;
+        }
+        if (monto > state.cajaSaldo) {
+          alert(`No podés retirar más del saldo total disponible (${fmtMoney(state.cajaSaldo)}).`);
+          return;
+        }
       }
 
       const nuevoSaldo = tipo === "RETIRO_PERSONAL" ? round2(state.cajaSaldo - monto) : round2(state.cajaSaldo + monto);
@@ -1555,7 +1607,8 @@
       }
 
       const detalleOrig = mov.detalle || mov.concepto || "Pedido señado";
-      const nuevoDetalle = `[${medio}] [SALDO SEÑA / ENTREGADO] Ref. Pedido #${mov.id}: ${detalleOrig}`;
+      const detalleLimpio = detalleOrig.replace(/\[SEÑA 50%[^\]]*\]/gi, "").trim();
+      const nuevoDetalle = `[${medio}] [SALDO SEÑA / ENTREGADO] Ref. Pedido #${mov.id}: ${detalleLimpio}`;
 
       try {
         await apiPost("movimientos_caja", {
