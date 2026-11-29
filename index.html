@@ -421,6 +421,8 @@
         cliente: "X",
         item: "LIBRE",
         modoPrecio: "solo",
+        medioPago: "EFECTIVO",
+        condicion: "TOTAL",
         cant: "1",
         desc: "0",
         total: "",
@@ -437,6 +439,42 @@
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;")
         .replace(/'/g, "&#39;");
+    }
+
+    function extraerMedioPago(mov) {
+      const txt = `${mov?.detalle || ""} ${mov?.concepto || ""} ${mov?.motivo || ""}`.toUpperCase();
+      if (txt.includes("[TRANSFERENCIA]")) return "TRANSFERENCIA";
+      if (txt.includes("[EFECTIVO]")) return "EFECTIVO";
+      return "";
+    }
+
+    function esSenaPendiente(mov) {
+      if (String(mov?.tipo || "") !== "VENTA") return false;
+      const txt = `${mov?.detalle || ""} ${mov?.concepto || ""} ${mov?.motivo || ""}`.toUpperCase();
+      return txt.includes("[SEÑA 50%") && !txt.includes("[SALDO COBRADO]");
+    }
+
+    function extraerRestanteSena(mov) {
+      for (const campo of ["detalle", "concepto", "motivo"]) {
+        const txt = String(mov?.[campo] || "");
+        const m = txt.match(/Restan\s*\$?\s*([\d.,]+)/i);
+        if (m) {
+          let raw = m[1].trim();
+          if (raw.includes(",") && raw.includes(".")) {
+            // Detectar si el punto es decimal o coma es decimal
+            if (raw.lastIndexOf(",") > raw.lastIndexOf(".")) {
+              raw = raw.replace(/\./g, "").replace(",", ".");
+            } else {
+              raw = raw.replace(/,/g, "");
+            }
+          } else if (raw.includes(",")) {
+            raw = raw.replace(",", ".");
+          }
+          const val = parseFloat(raw);
+          if (!isNaN(val)) return round2(val);
+        }
+      }
+      return round2(Number(mov?.monto || 0));
     }
 
     function fmtMoney(n) {
@@ -658,12 +696,22 @@
 
     /* ======================== 1. CAJA / VENTAS + CARRITO + PROMOS ======================== */
     function renderCaja(main) {
-      let ventasTot = 0, retirosTot = 0, ingresosTot = 0;
+      let ventasTot = 0, retirosTot = 0, ingresosTot = 0, efectivoTot = 0, transfTot = 0, senasPendCount = 0;
       state.movimientosCaja.forEach(m => {
         const monto = Number(m.monto || 0);
-        if (m.tipo === "VENTA") ventasTot += monto;
-        else if (m.tipo === "RETIRO_PERSONAL") retirosTot += monto;
-        else if (m.tipo === "DEVOLUCION_INGRESO" || m.tipo === "DEVOLUCION" || m.tipo === "INGRESO_CAJA") ingresosTot += monto;
+        const mp = extraerMedioPago(m);
+        if (m.tipo === "VENTA") {
+          ventasTot += monto;
+          if (mp === "EFECTIVO") efectivoTot += monto;
+          if (mp === "TRANSFERENCIA") transfTot += monto;
+          if (esSenaPendiente(m)) senasPendCount += 1;
+        } else if (m.tipo === "RETIRO_PERSONAL") {
+          retirosTot += monto;
+        } else if (m.tipo === "DEVOLUCION_INGRESO" || m.tipo === "DEVOLUCION" || m.tipo === "INGRESO_CAJA") {
+          ingresosTot += monto;
+          if (mp === "EFECTIVO") efectivoTot += monto;
+          if (mp === "TRANSFERENCIA") transfTot += monto;
+        }
       });
 
       const optsClientes = [`<option value="X" ${state.borradorVenta.cliente === "X" ? "selected" : ""}>X (Cliente ocasional)</option>`]
@@ -690,6 +738,9 @@
 
       const filtrados = state.movimientosCaja.filter(m => {
         if (state.filtroCaja === "Ventas") return m.tipo === "VENTA";
+        if (state.filtroCaja === "Señas pendientes") return esSenaPendiente(m);
+        if (state.filtroCaja === "Efectivo") return extraerMedioPago(m) === "EFECTIVO";
+        if (state.filtroCaja === "Transferencia") return extraerMedioPago(m) === "TRANSFERENCIA";
         if (state.filtroCaja === "Retiros") return m.tipo === "RETIRO_PERSONAL";
         if (state.filtroCaja === "Ingresos") return m.tipo === "DEVOLUCION_INGRESO" || m.tipo === "DEVOLUCION" || m.tipo === "INGRESO_CAJA";
         return true;
@@ -701,7 +752,10 @@
             <div>
               <div class="sub" style="font-weight:700;">SALDO ACTUAL EN CAJA</div>
               <div class="saldo-valor">${fmtMoney(state.cajaSaldo)}</div>
-              <div class="saldo-stats">Ventas: ${fmtMoney(ventasTot)} · Retiros: ${fmtMoney(retirosTot)} · Ingresos: ${fmtMoney(ingresosTot)}</div>
+              <div class="saldo-stats">
+                Ventas: ${fmtMoney(ventasTot)} · Efectivo: ${fmtMoney(efectivoTot)} · Transf.: ${fmtMoney(transfTot)}<br/>
+                Retiros: ${fmtMoney(retirosTot)} · Ingresos: ${fmtMoney(ingresosTot)} · Señas pend.: ${senasPendCount}
+              </div>
             </div>
             <div class="row-actions">
               <button class="promo sm" onclick="abrirModalPromos()">🎁 Promos / Combos (${state.promociones.length})</button>
@@ -728,6 +782,25 @@
             </div>
           </div>
 
+          <div class="grid-2">
+            <div class="field">
+              <label>Medio de pago</label>
+              <select id="vMedioPago" onchange="guardarBorradorVenta()">
+                <option value="EFECTIVO" ${state.borradorVenta.medioPago === "EFECTIVO" ? "selected" : ""}>EFECTIVO</option>
+                <option value="TRANSFERENCIA" ${state.borradorVenta.medioPago === "TRANSFERENCIA" ? "selected" : ""}>TRANSFERENCIA</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Condición de cobro</label>
+              <select id="vCondicion" onchange="guardarBorradorVenta(); actualizarPreviewSena();">
+                <option value="TOTAL" ${state.borradorVenta.condicion === "TOTAL" ? "selected" : ""}>Pago total (100%)</option>
+                <option value="SENA_50" ${state.borradorVenta.condicion === "SENA_50" ? "selected" : ""}>Seña 50% (50% ahora / 50% entrega)</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="vSenaPreview" class="sub" style="color:#fbbf24; font-weight:700; margin-bottom:8px; display:none;"></div>
+
           <div class="grid-3">
             <div class="field" id="vModoWrap">
               <label>Modalidad precio</label>
@@ -748,8 +821,8 @@
 
           <div class="grid-2">
             <div class="field">
-              <label>Total final ($)</label>
-              <input id="vTotal" type="number" step="any" placeholder="Ej. 8500" value="${esc(state.borradorVenta.total)}" oninput="guardarBorradorVenta()" />
+              <label>Total del pedido ($)</label>
+              <input id="vTotal" type="number" step="any" placeholder="Ej. 8500" value="${esc(state.borradorVenta.total)}" oninput="guardarBorradorVenta(); actualizarPreviewSena();" />
             </div>
             <div class="field">
               <label>Producto / Detalle</label>
@@ -779,6 +852,9 @@
           <select style="width:auto;" onchange="state.filtroCaja=this.value; renderizarVista();">
             <option value="Todos" ${state.filtroCaja === "Todos" ? "selected" : ""}>Todos</option>
             <option value="Ventas" ${state.filtroCaja === "Ventas" ? "selected" : ""}>Ventas</option>
+            <option value="Señas pendientes" ${state.filtroCaja === "Señas pendientes" ? "selected" : ""}>Señas pendientes</option>
+            <option value="Efectivo" ${state.filtroCaja === "Efectivo" ? "selected" : ""}>Efectivo</option>
+            <option value="Transferencia" ${state.filtroCaja === "Transferencia" ? "selected" : ""}>Transferencia</option>
             <option value="Retiros" ${state.filtroCaja === "Retiros" ? "selected" : ""}>Retiros</option>
             <option value="Ingresos" ${state.filtroCaja === "Ingresos" ? "selected" : ""}>Ingresos</option>
           </select>
@@ -787,16 +863,17 @@
         ${filtrados.length === 0 ? `<div class="sub">No hay movimientos de caja registrados.</div>` : filtrados.map(m => {
           const isVenta = m.tipo === "VENTA";
           const isRetiro = m.tipo === "RETIRO_PERSONAL";
-          const badgeCls = isVenta ? "ok" : (isRetiro ? "danger" : "warn");
-          const labelTipo = isVenta ? "VENTA" : (isRetiro ? "RETIRO" : "INGRESO");
+          const senaPend = esSenaPendiente(m);
+          const badgeCls = senaPend ? "warn" : (isVenta ? "ok" : (isRetiro ? "danger" : "warn"));
+          const labelTipo = senaPend ? "SEÑA PENDIENTE" : (isVenta ? "VENTA" : (isRetiro ? "RETIRO" : "INGRESO"));
           const signo = isRetiro ? "-" : "+";
           const tituloMov = m.concepto || m.motivo || m.detalle || "";
           return `
-            <div class="card">
+            <div class="card" style="${senaPend ? "border-color: var(--warn); border-width: 2px;" : ""}">
               <div class="info">
                 <div class="name">
                   <span class="badge ${badgeCls}">${labelTipo}</span>
-                  <span style="color:${isRetiro ? "var(--danger-text)" : "var(--ok-text)"}">${signo}${fmtMoney(m.monto)}</span>
+                  <span style="color:${isRetiro ? "var(--danger-text)" : (senaPend ? "#fbbf24" : "var(--ok-text)")}">${signo}${fmtMoney(m.monto)}</span>
                   · ${esc(tituloMov)}
                 </div>
                 <div class="sub">
@@ -805,6 +882,11 @@
                   ${m.detalle && tituloMov !== m.detalle ? ` · ${esc(m.detalle)}` : ""}
                 </div>
               </div>
+              ${senaPend ? `
+                <div class="card-actions">
+                  <button class="ok sm" onclick="abrirModalCobrarSena(${m.id})">✓ Cobrar 50% / Entregar</button>
+                </div>
+              ` : ""}
             </div>
           `;
         }).join("")}
@@ -820,6 +902,8 @@
       const elCli = document.getElementById("vCliente");
       const elIt = document.getElementById("vItem");
       const elModo = document.getElementById("vModoPrecio");
+      const elMedio = document.getElementById("vMedioPago");
+      const elCond = document.getElementById("vCondicion");
       const elCant = document.getElementById("vCant");
       const elDesc = document.getElementById("vDesc");
       const elTot = document.getElementById("vTotal");
@@ -829,11 +913,39 @@
         cliente: elCli.value,
         item: elIt.value,
         modoPrecio: elModo ? elModo.value : "solo",
+        medioPago: elMedio ? elMedio.value : "EFECTIVO",
+        condicion: elCond ? elCond.value : "TOTAL",
         cant: elCant.value,
         desc: elDesc.value,
         total: elTot.value,
         detalle: elDet.value
       };
+    }
+
+    function actualizarPreviewSena() {
+      const prevEl = document.getElementById("vSenaPreview");
+      const condEl = document.getElementById("vCondicion");
+      if (!prevEl || !condEl) return;
+      if (condEl.value !== "SENA_50") {
+        prevEl.style.display = "none";
+        prevEl.textContent = "";
+        return;
+      }
+      let baseMonto = 0;
+      if (state.carrito.length) {
+        baseMonto = state.carrito.reduce((acc, it) => acc + Number(it.subtotal || 0), 0);
+      } else {
+        const totEl = document.getElementById("vTotal");
+        baseMonto = totEl ? (parseFloat(totEl.value) || 0) : 0;
+      }
+      prevEl.style.display = "block";
+      if (baseMonto > 0) {
+        const mitad = round2(baseMonto / 2);
+        const resta = round2(baseMonto - mitad);
+        prevEl.textContent = `Seña 50%: Cobra hoy ${fmtMoney(mitad)} · Resta al entregar ${fmtMoney(resta)}`;
+      } else {
+        prevEl.textContent = "Seña 50%: Cobra la mitad hoy y el 50% restante al entregar.";
+      }
     }
 
     function onCambioItemVenta() {
@@ -915,6 +1027,7 @@
         state.borradorVenta.total = totInput.value;
       }
       sincronizarDescuentoCarrito();
+      actualizarPreviewSena();
     }
 
     function recalcularVenta(forzarMonto = false) {
@@ -1163,6 +1276,7 @@
 
       const totalMonto = state.carrito.reduce((acc, it) => acc + Number(it.subtotal || 0), 0);
       sumEl.textContent = `Carrito (${state.carrito.length}): ${fmtMoney(totalMonto)}`;
+      actualizarPreviewSena();
 
       if (!state.carrito.length) {
         listEl.innerHTML = `<div class="sub">Carrito vacío. Sumá ítems con "+ Al carrito" para cobrar todo junto.</div>`;
@@ -1237,11 +1351,17 @@
         }
       }
 
-      const totalVenta = round2(items.reduce((acc, it) => acc + Number(it.subtotal || 0), 0));
-      if (!totalVenta || totalVenta <= 0) {
-        alert("El total de la venta debe ser mayor a 0.");
+      const totalPedido = round2(items.reduce((acc, it) => acc + Number(it.subtotal || 0), 0));
+      if (!totalPedido || totalPedido <= 0) {
+        alert("El total del pedido debe ser mayor a 0.");
         return;
       }
+
+      const medioPago = document.getElementById("vMedioPago") ? document.getElementById("vMedioPago").value : "EFECTIVO";
+      const condicion = document.getElementById("vCondicion") ? document.getElementById("vCondicion").value : "TOTAL";
+      const esSena = condicion === "SENA_50";
+      const montoCobradoAhora = esSena ? round2(totalPedido / 2) : totalPedido;
+      const montoRestante = esSena ? round2(totalPedido - montoCobradoAhora) : 0;
 
       try {
         for (const [pid, need] of Object.entries(reqP)) {
@@ -1288,18 +1408,22 @@
         if (desc > 0) {
           detalleFinal = `${detalleFinal} [Desc. ${fmtNum(desc)}%]`;
         }
+        detalleFinal = `[${medioPago}] ${detalleFinal}`;
+        if (esSena) {
+          detalleFinal = `${detalleFinal} [SEÑA 50% - Total $${totalPedido.toFixed(2)} - Restan $${montoRestante.toFixed(2)}]`;
+        }
 
         await apiPost("movimientos_caja", {
           fecha: ahoraStr(),
           usuario,
           tipo: "VENTA",
-          monto: totalVenta,
+          monto: montoCobradoAhora,
           concepto: detalleFinal,
           detalle: detalleFinal,
           cliente_nombre: cliente
         });
 
-        const nuevoSaldo = round2(state.cajaSaldo + totalVenta);
+        const nuevoSaldo = round2(state.cajaSaldo + montoCobradoAhora);
         await apiPost("caja", { id: 1, saldo: nuevoSaldo }, { "Prefer": "resolution=merge-duplicates,return=representation" });
 
         if (limpiarCarrito) {
@@ -1308,11 +1432,16 @@
         }
         state.borradorVenta.cant = "1";
         state.borradorVenta.desc = "0";
+        state.borradorVenta.condicion = "TOTAL";
         state.borradorVenta.total = "";
         state.borradorVenta.detalle = "";
 
         await cargarTodo();
-        alert(limpiarCarrito ? "Carrito cobrado correctamente." : "Venta registrada correctamente.");
+        alert(
+          esSena
+            ? `Seña del 50% (${fmtMoney(montoCobradoAhora)}) registrada. Quedan ${fmtMoney(montoRestante)} pendientes al entregar.`
+            : (limpiarCarrito ? "Carrito cobrado correctamente." : "Venta registrada correctamente.")
+        );
       } catch (err) {
         alert(`Error al registrar venta: ${err.message}`);
       }
@@ -1323,6 +1452,13 @@
       abrirModal(`
         <h3>${esRetiro ? "Retirar dinero de caja" : "Ingresar / Devolver dinero"}</h3>
         <div class="sub">Saldo disponible: <strong>${fmtMoney(state.cajaSaldo)}</strong></div>
+        <div class="field">
+          <label>Medio de pago *</label>
+          <select id="mCajaMedio">
+            <option value="EFECTIVO">EFECTIVO</option>
+            <option value="TRANSFERENCIA">TRANSFERENCIA</option>
+          </select>
+        </div>
         <div class="field">
           <label>Monto ($)</label>
           <input id="mCajaMonto" type="number" step="any" min="0.01" placeholder="Ej. 5000" />
@@ -1343,8 +1479,10 @@
     }
 
     async function guardarMovCaja(tipo) {
+      const medio = document.getElementById("mCajaMedio").value || "EFECTIVO";
       const monto = parseFloat(document.getElementById("mCajaMonto").value);
-      const concepto = document.getElementById("mCajaConcepto").value.trim() || (tipo === "RETIRO_PERSONAL" ? "Retiro personal" : "Ingreso a caja");
+      const baseConcepto = document.getElementById("mCajaConcepto").value.trim() || (tipo === "RETIRO_PERSONAL" ? "Retiro personal" : "Ingreso a caja");
+      const concepto = `[${medio}] ${baseConcepto}`;
       const detalle = document.getElementById("mCajaDetalle").value.trim();
       const usuario = document.getElementById("userSelect").value;
 
@@ -1374,6 +1512,76 @@
         await cargarTodo();
       } catch (err) {
         alert(`Error en caja: ${err.message}`);
+      }
+    }
+
+    function abrirModalCobrarSena(movId) {
+      const mov = state.movimientosCaja.find(x => String(x.id) === String(movId));
+      if (!mov) return;
+      const restante = extraerRestanteSena(mov);
+      const det = mov.detalle || mov.concepto || "";
+      abrirModal(`
+        <h3>Cobrar 50% Restante y Entregar</h3>
+        <div class="sub">Pedido #${esc(mov.id)} · Cliente: <strong>${esc(mov.cliente_nombre || "X")}</strong></div>
+        <div class="sub">${esc(det)}</div>
+        <div class="field">
+          <label>Medio de pago del saldo restante *</label>
+          <select id="mSenaMedio">
+            <option value="EFECTIVO">EFECTIVO</option>
+            <option value="TRANSFERENCIA">TRANSFERENCIA</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Monto restante a cobrar ($) *</label>
+          <input id="mSenaMonto" type="number" step="any" min="0.01" value="${restante}" />
+        </div>
+        <div class="modal-actions">
+          <button class="secondary" onclick="cerrarModal()">Cancelar</button>
+          <button class="ok" onclick="confirmarCobroSena(${mov.id})">Confirmar Cobro y Entrega</button>
+        </div>
+      `);
+    }
+
+    async function confirmarCobroSena(movId) {
+      const mov = state.movimientosCaja.find(x => String(x.id) === String(movId));
+      if (!mov) return;
+      const medio = document.getElementById("mSenaMedio").value || "EFECTIVO";
+      const montoRestante = parseFloat(document.getElementById("mSenaMonto").value);
+      const usuario = document.getElementById("userSelect").value;
+
+      if (!montoRestante || montoRestante <= 0) {
+        alert("Ingresá un monto restante válido mayor a 0.");
+        return;
+      }
+
+      const detalleOrig = mov.detalle || mov.concepto || "Pedido señado";
+      const nuevoDetalle = `[${medio}] [SALDO SEÑA / ENTREGADO] Ref. Pedido #${mov.id}: ${detalleOrig}`;
+
+      try {
+        await apiPost("movimientos_caja", {
+          fecha: ahoraStr(),
+          usuario,
+          tipo: "VENTA",
+          monto: round2(montoRestante),
+          concepto: nuevoDetalle,
+          detalle: nuevoDetalle,
+          cliente_nombre: mov.cliente_nombre || "X"
+        });
+
+        const nuevoSaldo = round2(state.cajaSaldo + montoRestante);
+        await apiPost("caja", { id: 1, saldo: nuevoSaldo }, { "Prefer": "resolution=merge-duplicates,return=representation" });
+
+        const detalleMarcado = detalleOrig.includes("[SALDO COBRADO]") ? detalleOrig : `${detalleOrig} [SALDO COBRADO]`;
+        await apiPatch(`movimientos_caja?id=eq.${mov.id}`, {
+          concepto: detalleMarcado,
+          detalle: detalleMarcado
+        });
+
+        cerrarModal();
+        await cargarTodo();
+        alert("Saldo restante cobrado y pedido marcado como entregado.");
+      } catch (err) {
+        alert(`Error al cobrar saldo restante: ${err.message}`);
       }
     }
 
