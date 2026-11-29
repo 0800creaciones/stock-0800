@@ -576,10 +576,9 @@
     }
 
     async function cargarPromosRemotasSiExisten() {
-      const locales = leerLocal(LS_PROMOS, []);
       try {
         const remotas = await apiGet("promociones?order=id.asc");
-        if (Array.isArray(remotas) && remotas.length) {
+        if (Array.isArray(remotas)) {
           const mapeadas = remotas.map(r => ({
             id: r.id,
             nombre: r.nombre || "Promo",
@@ -592,6 +591,7 @@
           return;
         }
       } catch (_) {}
+      const locales = leerLocal(LS_PROMOS, []);
       state.promociones = Array.isArray(locales) ? locales : [];
     }
 
@@ -1765,22 +1765,71 @@
         componentes: tempComboComponentes.slice()
       };
 
-      state.promociones.push(nuevaPromo);
-      guardarLocal(LS_PROMOS, state.promociones);
+      let syncedOk = false;
+      let lastErr = "";
 
-      try {
-        await apiPost("promociones", {
+      const intentos = [
+        () => apiPost("promociones", {
           id: nuevaPromo.id,
           nombre: nuevaPromo.nombre,
           descripcion: nuevaPromo.descripcion,
           precio_final: nuevaPromo.precio_final,
           componentes_json: JSON.stringify(nuevaPromo.componentes)
-        }, { "Prefer": "resolution=merge-duplicates,return=representation" });
-      } catch (_) {}
+        }, { "Prefer": "resolution=merge-duplicates,return=representation" }),
+        () => apiPost("promociones", {
+          id: nuevaPromo.id,
+          nombre: nuevaPromo.nombre,
+          precio_final: nuevaPromo.precio_final,
+          componentes_json: JSON.stringify(nuevaPromo.componentes)
+        }, { "Prefer": "resolution=merge-duplicates,return=representation" }),
+        () => apiPost("promociones", {
+          nombre: nuevaPromo.nombre,
+          descripcion: nuevaPromo.descripcion,
+          precio_final: nuevaPromo.precio_final,
+          componentes_json: JSON.stringify(nuevaPromo.componentes)
+        }, { "Prefer": "return=representation" }),
+        () => apiPost("promociones", {
+          nombre: nuevaPromo.nombre,
+          precio_final: nuevaPromo.precio_final,
+          componentes_json: JSON.stringify(nuevaPromo.componentes)
+        }, { "Prefer": "return=representation" })
+      ];
+
+      for (const fnIntent of intentos) {
+        try {
+          const resp = await fnIntent();
+          const fila = Array.isArray(resp) ? resp[0] : resp;
+          if (fila && fila.id !== undefined && fila.id !== null) {
+            nuevaPromo.id = fila.id;
+          }
+          syncedOk = true;
+          break;
+        } catch (err) {
+          lastErr = err && err.message ? err.message : String(err);
+        }
+      }
+
+      if (!syncedOk) {
+        alert(`No se pudo sincronizar el combo con Supabase (el otro usuario no lo verá hasta resolver esto):\n\n${lastErr}`);
+      }
+
+      await cargarPromosRemotasSiExisten();
+      if (!state.promociones.some(p => String(p.id) === String(nuevaPromo.id))) {
+        state.promociones.push(nuevaPromo);
+        guardarLocal(LS_PROMOS, state.promociones);
+      }
 
       tempComboComponentes = [];
+      document.getElementById("prNombre").value = "";
+      document.getElementById("prPrecio").value = "";
+      document.getElementById("prDesc").value = "";
       pintarModalPromos();
       renderizarVista();
+    }
+
+    function limpiarTempCombo() {
+      tempComboComponentes = [];
+      pintarModalPromos();
     }
 
     async function borrarPromo(idStr) {
@@ -1789,7 +1838,10 @@
       guardarLocal(LS_PROMOS, state.promociones);
       try {
         await apiDelete(`promociones?id=eq.${idStr}`);
-      } catch (_) {}
+      } catch (err) {
+        alert(`No se pudo eliminar en Supabase: ${err.message || err}`);
+      }
+      await cargarPromosRemotasSiExisten();
       pintarModalPromos();
       renderizarVista();
     }
