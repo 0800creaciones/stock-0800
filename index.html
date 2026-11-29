@@ -19,6 +19,7 @@
       --danger: #ef4444;
       --danger-text: #f87171;
       --warn: #f59e0b;
+      --promo: #8b5cf6;
     }
 
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
@@ -26,7 +27,7 @@
       margin: 0;
       background: var(--bg);
       color: var(--text);
-      padding-bottom: 48px;
+      padding-bottom: 56px;
     }
 
     header {
@@ -109,6 +110,8 @@
     button.ok:hover { background: #15803d; }
     button.danger { background: #dc2626; border-color: #dc2626; }
     button.danger:hover { background: #b91c1c; }
+    button.promo { background: #7c3aed; border-color: #7c3aed; }
+    button.promo:hover { background: #6d28d9; }
     button.sm { padding: 6px 9px; font-size: 12px; }
 
     .tabs {
@@ -185,7 +188,7 @@
     }
 
     @media (max-width: 520px) {
-      .grid-3 { grid-template-columns: 1fr 1fr; }
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
     }
 
     .field {
@@ -248,6 +251,36 @@
       flex-wrap: wrap;
     }
 
+    .cart-box {
+      background: var(--card-2);
+      border: 1px solid #2d6a4f;
+      border-radius: 10px;
+      padding: 10px;
+      margin-top: 10px;
+    }
+
+    .cart-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .cart-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      padding: 7px 9px;
+      margin-bottom: 6px;
+      font-size: 13px;
+    }
+
     .modal-backdrop {
       position: fixed;
       inset: 0;
@@ -268,7 +301,7 @@
       border-radius: 14px;
       padding: 16px;
       width: 100%;
-      max-width: 440px;
+      max-width: 480px;
       max-height: 90vh;
       overflow-y: auto;
       display: flex;
@@ -291,6 +324,7 @@
     .badge.ok { background: rgba(34, 197, 94, 0.2); color: var(--ok-text); }
     .badge.danger { background: rgba(239, 68, 68, 0.2); color: var(--danger-text); }
     .badge.warn { background: rgba(245, 158, 11, 0.2); color: #fbbf24; }
+    .badge.promo { background: rgba(139, 92, 246, 0.22); color: #c4b5fd; }
   </style>
 </head>
 <body>
@@ -339,6 +373,27 @@
       "Prefer": "return=representation"
     };
 
+    const LS_CARRITO = "0800_carrito_v1";
+    const LS_PROMOS = "0800_promos_v1";
+    const LS_MAYORISTA = "0800_mayorista_v1";
+
+    function leerLocal(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        if (!raw) return fallback;
+        const parsed = JSON.parse(raw);
+        return parsed ?? fallback;
+      } catch (_) {
+        return fallback;
+      }
+    }
+
+    function guardarLocal(key, val) {
+      try {
+        localStorage.setItem(key, JSON.stringify(val));
+      } catch (_) {}
+    }
+
     let state = {
       tab: "caja",
       filtro: "",
@@ -358,8 +413,22 @@
       productos: [],
       vinilos: [],
       proveedores: [],
-      movimientos: []
+      movimientos: [],
+      promociones: leerLocal(LS_PROMOS, []),
+      mayorista: leerLocal(LS_MAYORISTA, {}),
+      carrito: leerLocal(LS_CARRITO, []),
+      borradorVenta: {
+        cliente: "X",
+        item: "LIBRE",
+        modoPrecio: "solo",
+        cant: "1",
+        desc: "0",
+        total: "",
+        detalle: ""
+      }
     };
+
+    let tempComboComponentes = [];
 
     function esc(str) {
       return String(str ?? "")
@@ -372,6 +441,15 @@
 
     function fmtMoney(n) {
       return "$" + Number(n || 0).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function fmtNum(n) {
+      const num = Number(n || 0);
+      return Number.isInteger(num) ? String(num) : String(round2(num));
+    }
+
+    function round2(n) {
+      return Math.round((Number(n || 0) + Number.EPSILON) * 100) / 100;
     }
 
     function ahoraStr() {
@@ -418,6 +496,39 @@
       return true;
     }
 
+    function normalizarComponentes(raw) {
+      if (Array.isArray(raw)) return raw;
+      if (typeof raw === "string" && raw.trim()) {
+        try {
+          const arr = JSON.parse(raw);
+          return Array.isArray(arr) ? arr : [];
+        } catch (_) {
+          return [];
+        }
+      }
+      return [];
+    }
+
+    async function cargarPromosRemotasSiExisten() {
+      const locales = leerLocal(LS_PROMOS, []);
+      try {
+        const remotas = await apiGet("promociones?order=id.asc");
+        if (Array.isArray(remotas) && remotas.length) {
+          const mapeadas = remotas.map(r => ({
+            id: r.id,
+            nombre: r.nombre || "Promo",
+            descripcion: r.descripcion || "",
+            precio_final: Number(r.precio_final || 0),
+            componentes: normalizarComponentes(r.componentes ?? r.componentes_json)
+          }));
+          state.promociones = mapeadas;
+          guardarLocal(LS_PROMOS, mapeadas);
+          return;
+        }
+      } catch (_) {}
+      state.promociones = Array.isArray(locales) ? locales : [];
+    }
+
     function cambiarTab(tab) {
       state.tab = tab;
       state.filtro = "";
@@ -462,6 +573,10 @@
         state.vinilos = vins || [];
         state.proveedores = provs || [];
         state.movimientos = movs || [];
+        state.mayorista = leerLocal(LS_MAYORISTA, {});
+        state.carrito = leerLocal(LS_CARRITO, []);
+
+        await cargarPromosRemotasSiExisten();
 
         pintarHeader();
         renderizarVista();
@@ -520,29 +635,63 @@
       else if (state.tab === "movimientos") renderMovimientos(main);
     }
 
-    /* ======================== 1. CAJA / VENTAS ======================== */
+    /* ======================== PRECIOS MAYORISTAS ======================== */
+    function getMayoristaCfg(prod) {
+      if (!prod) return { cantidad_minima: 0, precio_mayorista: 0 };
+      const key = String(prod.id ?? prod.nombre ?? "");
+      const localCfg = state.mayorista[key] || {};
+      const cantMin = Number(localCfg.cantidad_minima ?? prod.cantidad_mayorista ?? 0) || 0;
+      const precioMay = Number(localCfg.precio_mayorista ?? prod.precio_mayorista ?? 0) || 0;
+      return { cantidad_minima: cantMin, precio_mayorista: precioMay };
+    }
+
+    function resolverPrecioProducto(prod, cant, modoPrecio = "solo") {
+      const base = modoPrecio === "personalizado"
+        ? Number(prod.precio_personalizado || prod.precio_venta || 0)
+        : Number(prod.precio_venta || prod.precio_personalizado || 0);
+      const may = getMayoristaCfg(prod);
+      if (may.cantidad_minima > 0 && may.precio_mayorista > 0 && Number(cant) >= may.cantidad_minima) {
+        return { unit: round2(may.precio_mayorista), esMayorista: true, may };
+      }
+      return { unit: round2(base), esMayorista: false, may };
+    }
+
+    /* ======================== 1. CAJA / VENTAS + CARRITO + PROMOS ======================== */
     function renderCaja(main) {
       let ventasTot = 0, retirosTot = 0, ingresosTot = 0;
       state.movimientosCaja.forEach(m => {
         const monto = Number(m.monto || 0);
         if (m.tipo === "VENTA") ventasTot += monto;
         else if (m.tipo === "RETIRO_PERSONAL") retirosTot += monto;
-        else if (m.tipo === "DEVOLUCION_INGRESO") ingresosTot += monto;
+        else if (m.tipo === "DEVOLUCION_INGRESO" || m.tipo === "DEVOLUCION" || m.tipo === "INGRESO_CAJA") ingresosTot += monto;
       });
 
-      const optsClientes = [`<option value="X">X (Cliente ocasional)</option>`]
-        .concat(state.clientes.map(c => `<option value="${esc(c.nombre)}">${esc(c.nombre)}</option>`))
+      const optsClientes = [`<option value="X" ${state.borradorVenta.cliente === "X" ? "selected" : ""}>X (Cliente ocasional)</option>`]
+        .concat(state.clientes.map(c => `<option value="${esc(c.nombre)}" ${state.borradorVenta.cliente === c.nombre ? "selected" : ""}>${esc(c.nombre)}</option>`))
         .join("");
 
-      const optsItems = [`<option value="LIBRE">Venta libre / trabajo personalizado</option>`]
-        .concat(state.productos.map(p => `<option value="P:${p.id}">[Prod] ${esc(p.nombre)} (Stock: ${Number(p.stock)})</option>`))
-        .concat(state.vinilos.map(v => `<option value="V:${v.id}">[Vinilo] ${esc(v.nombre)} (${Number(v.metros)} m)</option>`))
+      const optsPromos = state.promociones.map(pr =>
+        `<option value="PR:${esc(String(pr.id))}" ${state.borradorVenta.item === `PR:${pr.id}` ? "selected" : ""}>[Promo] ${esc(pr.nombre)} (${fmtMoney(pr.precio_final)})</option>`
+      );
+
+      const optsProds = state.productos.map(p => {
+        const may = getMayoristaCfg(p);
+        const mayTxt = may.cantidad_minima > 0 && may.precio_mayorista > 0 ? ` · May ${fmtNum(may.cantidad_minima)}+:${fmtMoney(may.precio_mayorista)}` : "";
+        return `<option value="P:${p.id}" ${state.borradorVenta.item === `P:${p.id}` ? "selected" : ""}>[Prod] ${esc(p.nombre)} (Stock: ${fmtNum(p.stock)}${mayTxt})</option>`;
+      });
+
+      const optsVins = state.vinilos.map(v =>
+        `<option value="V:${v.id}" ${state.borradorVenta.item === `V:${v.id}` ? "selected" : ""}>[Vinilo] ${esc(v.nombre)} (${fmtNum(v.metros)} m)</option>`
+      );
+
+      const optsItems = [`<option value="LIBRE" ${state.borradorVenta.item === "LIBRE" ? "selected" : ""}>Venta libre / trabajo personalizado</option>`]
+        .concat(optsPromos, optsProds, optsVins)
         .join("");
 
       const filtrados = state.movimientosCaja.filter(m => {
         if (state.filtroCaja === "Ventas") return m.tipo === "VENTA";
         if (state.filtroCaja === "Retiros") return m.tipo === "RETIRO_PERSONAL";
-        if (state.filtroCaja === "Ingresos") return m.tipo === "DEVOLUCION_INGRESO";
+        if (state.filtroCaja === "Ingresos") return m.tipo === "DEVOLUCION_INGRESO" || m.tipo === "DEVOLUCION" || m.tipo === "INGRESO_CAJA";
         return true;
       });
 
@@ -555,62 +704,74 @@
               <div class="saldo-stats">Ventas: ${fmtMoney(ventasTot)} · Retiros: ${fmtMoney(retirosTot)} · Ingresos: ${fmtMoney(ingresosTot)}</div>
             </div>
             <div class="row-actions">
-              <button class="danger sm" onclick="abrirModalCaja('RETIRO_PERSONAL')">- Retirar dinero</button>
-              <button class="ok sm" onclick="abrirModalCaja('DEVOLUCION_INGRESO')">+ Ingresar / Devolver</button>
+              <button class="promo sm" onclick="abrirModalPromos()">🎁 Promos / Combos (${state.promociones.length})</button>
+              <button class="danger sm" onclick="abrirModalCaja('RETIRO_PERSONAL')">- Retirar</button>
+              <button class="ok sm" onclick="abrirModalCaja('DEVOLUCION_INGRESO')">+ Ingresar</button>
             </div>
           </div>
         </div>
 
         <div class="panel">
-          <h3>Registrar Venta / Pedido</h3>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; flex-wrap:wrap;">
+            <h3 style="margin:0;">Registrar Venta / Pedido</h3>
+            <span class="badge ok" id="vEstadoInfo">Venta libre</span>
+          </div>
+
           <div class="grid-2">
             <div class="field">
               <label>Cliente</label>
-              <select id="vCliente">${optsClientes}</select>
+              <select id="vCliente" onchange="guardarBorradorVenta()">${optsClientes}</select>
             </div>
             <div class="field">
-              <label>Ítem</label>
+              <label>Ítem / Promo</label>
               <select id="vItem" onchange="onCambioItemVenta()">${optsItems}</select>
             </div>
           </div>
-          <div class="grid-3" id="vPrecioModoWrap" style="display:none;">
-            <div class="field">
+
+          <div class="grid-3">
+            <div class="field" id="vModoWrap">
               <label>Modalidad precio</label>
-              <select id="vModoPrecio" onchange="recalcularVenta()">
-                <option value="solo">Solo</option>
-                <option value="personalizado">Personalizado</option>
+              <select id="vModoPrecio" onchange="guardarBorradorVenta(); recalcularVenta();">
+                <option value="solo" ${state.borradorVenta.modoPrecio === "solo" ? "selected" : ""}>Solo</option>
+                <option value="personalizado" ${state.borradorVenta.modoPrecio === "personalizado" ? "selected" : ""}>Personalizado</option>
               </select>
             </div>
             <div class="field">
               <label>Cantidad / Metros</label>
-              <input id="vCant" type="number" step="any" min="0.01" value="1" oninput="recalcularVenta()" />
+              <input id="vCant" type="number" step="any" min="0.01" value="${esc(state.borradorVenta.cant)}" oninput="guardarBorradorVenta(); recalcularVenta();" />
             </div>
             <div class="field">
               <label>Descuento (%)</label>
-              <input id="vDesc" type="number" step="any" min="0" max="100" value="0" oninput="recalcularVenta()" />
+              <input id="vDesc" type="number" step="any" min="0" max="99" value="${esc(state.borradorVenta.desc)}" oninput="guardarBorradorVenta(); recalcularVenta();" />
             </div>
           </div>
-          <div class="grid-2" id="vLibreExtras">
-            <div class="field">
-              <label>Cantidad</label>
-              <input id="vCantLibre" type="number" step="any" min="1" value="1" />
-            </div>
-            <div class="field">
-              <label>Descuento (%)</label>
-              <input id="vDescLibre" type="number" step="any" min="0" max="100" value="0" />
-            </div>
-          </div>
+
           <div class="grid-2">
             <div class="field">
               <label>Total final ($)</label>
-              <input id="vTotal" type="number" step="any" placeholder="Ej. 8500" />
+              <input id="vTotal" type="number" step="any" placeholder="Ej. 8500" value="${esc(state.borradorVenta.total)}" oninput="guardarBorradorVenta()" />
             </div>
             <div class="field">
               <label>Producto / Detalle</label>
-              <input id="vDetalle" type="text" placeholder="Ej. Ploteo luneta" />
+              <input id="vDetalle" type="text" placeholder="Ej. Ploteo luneta / Taza / Combo" value="${esc(state.borradorVenta.detalle)}" oninput="guardarBorradorVenta()" />
             </div>
           </div>
-          <button style="width:100%;" onclick="registrarVenta()">Registrar Venta</button>
+
+          <div class="grid-2" style="margin-top:4px;">
+            <button class="secondary" onclick="agregarAlCarrito()">+ Al carrito</button>
+            <button onclick="registrarVenta()">Registrar Venta</button>
+          </div>
+
+          <div class="cart-box">
+            <div class="cart-header">
+              <strong style="font-size:13px; color:var(--ok-text);" id="cartSummary">Carrito (0): $0,00</strong>
+              <div class="row-actions">
+                <button class="secondary sm" onclick="vaciarCarrito()">Vaciar</button>
+                <button class="ok sm" onclick="cobrarCarrito()">Cobrar Carrito</button>
+              </div>
+            </div>
+            <div id="cartItemsList"></div>
+          </div>
         </div>
 
         <div class="toolbar">
@@ -629,144 +790,529 @@
           const badgeCls = isVenta ? "ok" : (isRetiro ? "danger" : "warn");
           const labelTipo = isVenta ? "VENTA" : (isRetiro ? "RETIRO" : "INGRESO");
           const signo = isRetiro ? "-" : "+";
+          const tituloMov = m.concepto || m.motivo || m.detalle || "";
           return `
             <div class="card">
               <div class="info">
                 <div class="name">
                   <span class="badge ${badgeCls}">${labelTipo}</span>
                   <span style="color:${isRetiro ? "var(--danger-text)" : "var(--ok-text)"}">${signo}${fmtMoney(m.monto)}</span>
-                  · ${esc(m.concepto || m.detalle || "")}
+                  · ${esc(tituloMov)}
                 </div>
                 <div class="sub">
                   ${esc(m.fecha)} · Usuario: ${esc(m.usuario || "Dante")}
                   ${m.cliente_nombre ? ` · Cliente: ${esc(m.cliente_nombre)}` : ""}
-                  ${m.detalle && m.concepto !== m.detalle ? ` · ${esc(m.detalle)}` : ""}
+                  ${m.detalle && tituloMov !== m.detalle ? ` · ${esc(m.detalle)}` : ""}
                 </div>
               </div>
             </div>
           `;
         }).join("")}
       `;
+
+      const modoWrap = document.getElementById("vModoWrap");
+      if (modoWrap) modoWrap.style.display = state.borradorVenta.item.startsWith("P:") ? "flex" : "none";
+      actualizarEstadoStockVenta(false);
+      renderCarritoUI();
+    }
+
+    function guardarBorradorVenta() {
+      const elCli = document.getElementById("vCliente");
+      const elIt = document.getElementById("vItem");
+      const elModo = document.getElementById("vModoPrecio");
+      const elCant = document.getElementById("vCant");
+      const elDesc = document.getElementById("vDesc");
+      const elTot = document.getElementById("vTotal");
+      const elDet = document.getElementById("vDetalle");
+      if (!elCli) return;
+      state.borradorVenta = {
+        cliente: elCli.value,
+        item: elIt.value,
+        modoPrecio: elModo ? elModo.value : "solo",
+        cant: elCant.value,
+        desc: elDesc.value,
+        total: elTot.value,
+        detalle: elDet.value
+      };
     }
 
     function onCambioItemVenta() {
       const val = document.getElementById("vItem").value;
-      const isLibre = val === "LIBRE";
-      document.getElementById("vPrecioModoWrap").style.display = isLibre ? "none" : "grid";
-      document.getElementById("vLibreExtras").style.display = isLibre ? "grid" : "none";
+      const isProd = val.startsWith("P:");
+      const modoWrap = document.getElementById("vModoWrap");
+      if (modoWrap) modoWrap.style.display = isProd ? "flex" : "none";
 
-      if (!isLibre) {
-        const [tipo, idStr] = val.split(":");
-        const id = Number(idStr);
-        if (tipo === "P") {
-          const p = state.productos.find(x => x.id === id);
-          if (p) document.getElementById("vDetalle").value = p.nombre;
-        } else {
-          const v = state.vinilos.find(x => x.id === id);
-          if (v) document.getElementById("vDetalle").value = v.nombre;
+      if (val.startsWith("P:")) {
+        const id = Number(val.split(":")[1]);
+        const p = state.productos.find(x => x.id === id);
+        if (p) document.getElementById("vDetalle").value = p.nombre;
+      } else if (val.startsWith("V:")) {
+        const id = Number(val.split(":")[1]);
+        const v = state.vinilos.find(x => x.id === id);
+        if (v) document.getElementById("vDetalle").value = v.nombre;
+      } else if (val.startsWith("PR:")) {
+        const idRaw = val.split(":")[1];
+        const pr = state.promociones.find(x => String(x.id) === String(idRaw));
+        if (pr) document.getElementById("vDetalle").value = pr.nombre;
+      }
+      guardarBorradorVenta();
+      recalcularVenta(true);
+    }
+
+    function actualizarEstadoStockVenta(forzarMonto = false) {
+      const badge = document.getElementById("vEstadoInfo");
+      const itemEl = document.getElementById("vItem");
+      if (!badge || !itemEl) return;
+
+      const val = itemEl.value;
+      const cant = Math.max(0.01, parseFloat(document.getElementById("vCant").value) || 1);
+      const desc = Math.min(99, Math.max(0, parseFloat(document.getElementById("vDesc").value) || 0));
+      const modo = document.getElementById("vModoPrecio") ? document.getElementById("vModoPrecio").value : "solo";
+
+      if (val === "LIBRE") {
+        badge.className = "badge";
+        badge.textContent = "Venta libre";
+        sincronizarDescuentoCarrito();
+        return;
+      }
+
+      let subtotal = 0;
+      if (val.startsWith("P:")) {
+        const id = Number(val.split(":")[1]);
+        const p = state.productos.find(x => x.id === id);
+        if (!p) return;
+        const disp = Number(p.stock || 0);
+        const enCart = sumEnCarrito("producto", id);
+        const ok = (cant + enCart) <= disp;
+        const res = resolverPrecioProducto(p, cant, modo);
+        subtotal = round2(res.unit * cant);
+        badge.className = ok ? (res.esMayorista ? "badge ok" : "badge") : "badge danger";
+        badge.textContent = `Stock: ${fmtNum(disp)} u · ${res.esMayorista ? "MAYORISTA" : "Minorista"}${ok ? "" : " · SIN STOCK"}`;
+      } else if (val.startsWith("V:")) {
+        const id = Number(val.split(":")[1]);
+        const v = state.vinilos.find(x => x.id === id);
+        if (!v) return;
+        const disp = Number(v.metros || 0);
+        const enCart = sumEnCarrito("vinilo", id);
+        const ok = (cant + enCart) <= disp;
+        subtotal = round2(Number(v.precio_venta || 0) * cant);
+        badge.className = ok ? "badge" : "badge danger";
+        badge.textContent = `Disp: ${fmtNum(disp)} m${ok ? "" : " · SIN METRAJE"}`;
+      } else if (val.startsWith("PR:")) {
+        const idRaw = val.split(":")[1];
+        const pr = state.promociones.find(x => String(x.id) === String(idRaw));
+        if (!pr) return;
+        const chk = validarStockCombo(pr, cant);
+        subtotal = round2(Number(pr.precio_final || 0) * cant);
+        badge.className = chk.ok ? "badge promo" : "badge danger";
+        badge.textContent = chk.ok ? "Promo / Combo precio fijo" : `Sin stock: ${chk.msg}`;
+      }
+
+      const total = round2(subtotal * (1 - desc / 100));
+      const totInput = document.getElementById("vTotal");
+      if (totInput && (total > 0 || forzarMonto)) {
+        totInput.value = String(total);
+        state.borradorVenta.total = totInput.value;
+      }
+      sincronizarDescuentoCarrito();
+    }
+
+    function recalcularVenta(forzarMonto = false) {
+      actualizarEstadoStockVenta(forzarMonto);
+    }
+
+    function sumEnCarrito(tipoItem, itemId) {
+      let total = 0;
+      for (const it of state.carrito) {
+        const q = Number(it.cantidad || 1);
+        if (it.tipo_item === tipoItem && String(it.item_id) === String(itemId)) {
+          total += q;
+        } else if (it.tipo_item === "promo") {
+          for (const comp of it.componentes || []) {
+            if ((comp.tipo_item || "producto") === tipoItem && String(comp.item_id) === String(itemId)) {
+              total += Number(comp.cantidad || 1) * q;
+            }
+          }
         }
-        recalcularVenta();
+      }
+      return total;
+    }
+
+    function validarStockCombo(promo, cantCombo) {
+      const reqP = {};
+      const reqV = {};
+
+      for (const it of state.carrito) {
+        const q = Number(it.cantidad || 1);
+        if (it.tipo_item === "producto" && it.item_id != null) {
+          reqP[it.item_id] = (reqP[it.item_id] || 0) + q;
+        } else if (it.tipo_item === "vinilo" && it.item_id != null) {
+          reqV[it.item_id] = (reqV[it.item_id] || 0) + q;
+        } else if (it.tipo_item === "promo") {
+          for (const c of it.componentes || []) {
+            const tc = c.tipo_item || "producto";
+            const qc = Number(c.cantidad || 1) * q;
+            if (tc === "producto" && c.item_id != null) reqP[c.item_id] = (reqP[c.item_id] || 0) + qc;
+            if (tc === "vinilo" && c.item_id != null) reqV[c.item_id] = (reqV[c.item_id] || 0) + qc;
+          }
+        }
+      }
+
+      for (const c of normalizarComponentes(promo.componentes)) {
+        const tc = c.tipo_item || "producto";
+        const qc = Number(c.cantidad || 1) * cantCombo;
+        if (tc === "producto" && c.item_id != null) reqP[c.item_id] = (reqP[c.item_id] || 0) + qc;
+        if (tc === "vinilo" && c.item_id != null) reqV[c.item_id] = (reqV[c.item_id] || 0) + qc;
+      }
+
+      for (const [pid, need] of Object.entries(reqP)) {
+        const p = state.productos.find(x => String(x.id) === String(pid));
+        if (p && need > Number(p.stock || 0)) {
+          return { ok: false, msg: `${p.nombre} (${fmtNum(need)}/${fmtNum(p.stock)} u)` };
+        }
+      }
+      for (const [vid, need] of Object.entries(reqV)) {
+        const v = state.vinilos.find(x => String(x.id) === String(vid));
+        if (v && need > Number(v.metros || 0)) {
+          return { ok: false, msg: `${v.nombre} (${fmtNum(need)}/${fmtNum(v.metros)} m)` };
+        }
+      }
+      return { ok: true, msg: "" };
+    }
+
+    function sincronizarDescuentoCarrito() {
+      if (!state.carrito.length) return;
+      const descEl = document.getElementById("vDesc");
+      const pct = descEl ? Math.min(99, Math.max(0, parseFloat(descEl.value) || 0)) : 0;
+      let changed = false;
+      for (const it of state.carrito) {
+        const bruto = Number(it.subtotal_bruto ?? it.subtotal ?? 0);
+        const nuevoSub = round2(bruto * (1 - pct / 100));
+        if (round2(it.subtotal) !== nuevoSub) {
+          it.subtotal_bruto = bruto;
+          it.subtotal = nuevoSub;
+          changed = true;
+        }
+      }
+      if (changed) {
+        guardarLocal(LS_CARRITO, state.carrito);
+        renderCarritoUI();
       }
     }
 
-    function recalcularVenta() {
-      const val = document.getElementById("vItem").value;
-      if (val === "LIBRE") return;
-      const [tipo, idStr] = val.split(":");
-      const id = Number(idStr);
-      const cant = parseFloat(document.getElementById("vCant").value) || 0;
+    function construirItemValidado() {
+      const itemVal = document.getElementById("vItem").value;
+      const cant = parseFloat(document.getElementById("vCant").value);
       const desc = parseFloat(document.getElementById("vDesc").value) || 0;
-      const modo = document.getElementById("vModoPrecio").value;
+      const detalle = document.getElementById("vDetalle").value.trim();
+      const modo = document.getElementById("vModoPrecio") ? document.getElementById("vModoPrecio").value : "solo";
+      const totalInputRaw = document.getElementById("vTotal").value.trim();
 
-      let unit = 0;
-      if (tipo === "P") {
-        const p = state.productos.find(x => x.id === id);
-        if (p) unit = modo === "personalizado" ? Number(p.precio_personalizado || p.precio_venta || 0) : Number(p.precio_venta || 0);
-      } else {
-        const v = state.vinilos.find(x => x.id === id);
-        if (v) unit = Number(v.precio_venta || 0);
+      if (!cant || cant <= 0) {
+        alert("Ingresá una cantidad mayor a 0.");
+        return null;
       }
-      const subtotal = unit * cant;
-      const total = Math.max(0, subtotal * (1 - desc / 100));
-      document.getElementById("vTotal").value = total > 0 ? total.toFixed(2) : "";
+      if (desc < 0 || desc >= 100) {
+        alert("El descuento debe estar entre 0% y 99%.");
+        return null;
+      }
+
+      if (itemVal === "LIBRE") {
+        const monto = parseFloat(totalInputRaw);
+        if (!monto || monto <= 0) {
+          alert("Ingresá un total final válido mayor a 0.");
+          return null;
+        }
+        const bruto = desc > 0 ? round2(monto / (1 - desc / 100)) : round2(monto);
+        return {
+          uid: Math.random().toString(36).slice(2, 9),
+          tipo_item: "libre",
+          item_id: null,
+          nombre: detalle || "Venta libre / trabajo personalizado",
+          detalle,
+          cantidad: cant,
+          unidad: "u",
+          subtotal_bruto: bruto,
+          subtotal: round2(monto),
+          componentes: []
+        };
+      }
+
+      if (itemVal.startsWith("P:")) {
+        const id = Number(itemVal.split(":")[1]);
+        const p = state.productos.find(x => x.id === id);
+        if (!p) return null;
+        const disp = Number(p.stock || 0);
+        const enCart = sumEnCarrito("producto", id);
+        if ((cant + enCart) > disp) {
+          alert(`Stock insuficiente de ${p.nombre} (disponible: ${fmtNum(disp)} u, en carrito: ${fmtNum(enCart)} u).`);
+          return null;
+        }
+        const res = resolverPrecioProducto(p, cant, modo);
+        let subConDesc = round2(res.unit * cant * (1 - desc / 100));
+        if (totalInputRaw) {
+          const manual = parseFloat(totalInputRaw);
+          if (manual > 0) subConDesc = round2(manual);
+        }
+        const bruto = desc > 0 ? round2(subConDesc / (1 - desc / 100)) : subConDesc;
+        return {
+          uid: Math.random().toString(36).slice(2, 9),
+          tipo_item: "producto",
+          item_id: p.id,
+          nombre: `${p.nombre}${res.esMayorista ? " [Mayorista]" : ""}`,
+          detalle,
+          cantidad: cant,
+          unidad: "u",
+          subtotal_bruto: bruto,
+          subtotal: subConDesc,
+          componentes: []
+        };
+      }
+
+      if (itemVal.startsWith("V:")) {
+        const id = Number(itemVal.split(":")[1]);
+        const v = state.vinilos.find(x => x.id === id);
+        if (!v) return null;
+        const disp = Number(v.metros || 0);
+        const enCart = sumEnCarrito("vinilo", id);
+        if ((cant + enCart) > disp) {
+          alert(`Metraje insuficiente de ${v.nombre} (disponible: ${fmtNum(disp)} m, en carrito: ${fmtNum(enCart)} m).`);
+          return null;
+        }
+        let subConDesc = round2(Number(v.precio_venta || 0) * cant * (1 - desc / 100));
+        if (totalInputRaw) {
+          const manual = parseFloat(totalInputRaw);
+          if (manual > 0) subConDesc = round2(manual);
+        }
+        const bruto = desc > 0 ? round2(subConDesc / (1 - desc / 100)) : subConDesc;
+        return {
+          uid: Math.random().toString(36).slice(2, 9),
+          tipo_item: "vinilo",
+          item_id: v.id,
+          nombre: v.nombre,
+          detalle,
+          cantidad: cant,
+          unidad: "m",
+          subtotal_bruto: bruto,
+          subtotal: subConDesc,
+          componentes: []
+        };
+      }
+
+      if (itemVal.startsWith("PR:")) {
+        const idRaw = itemVal.split(":")[1];
+        const pr = state.promociones.find(x => String(x.id) === String(idRaw));
+        if (!pr) return null;
+        const chk = validarStockCombo(pr, cant);
+        if (!chk.ok) {
+          alert(`Stock insuficiente para el combo: ${chk.msg}`);
+          return null;
+        }
+        const bruto = round2(Number(pr.precio_final || 0) * cant);
+        const subConDesc = round2(bruto * (1 - desc / 100));
+        return {
+          uid: Math.random().toString(36).slice(2, 9),
+          tipo_item: "promo",
+          item_id: pr.id,
+          nombre: `Promo: ${pr.nombre}`,
+          detalle,
+          cantidad: cant,
+          unidad: "combo",
+          subtotal_bruto: bruto,
+          subtotal: subConDesc,
+          componentes: normalizarComponentes(pr.componentes)
+        };
+      }
+
+      return null;
+    }
+
+    function agregarAlCarrito() {
+      const item = construirItemValidado();
+      if (!item) return;
+      state.carrito.push(item);
+      guardarLocal(LS_CARRITO, state.carrito);
+      state.borradorVenta.cant = "1";
+      state.borradorVenta.total = "";
+      state.borradorVenta.detalle = "";
+      document.getElementById("vCant").value = "1";
+      document.getElementById("vTotal").value = "";
+      document.getElementById("vDetalle").value = "";
+      renderCarritoUI();
+      actualizarEstadoStockVenta(false);
+    }
+
+    function quitarDelCarrito(uid) {
+      state.carrito = state.carrito.filter(x => x.uid !== uid);
+      guardarLocal(LS_CARRITO, state.carrito);
+      renderCarritoUI();
+      actualizarEstadoStockVenta(false);
+    }
+
+    function vaciarCarrito() {
+      state.carrito = [];
+      guardarLocal(LS_CARRITO, state.carrito);
+      renderCarritoUI();
+      actualizarEstadoStockVenta(false);
+    }
+
+    function renderCarritoUI() {
+      const sumEl = document.getElementById("cartSummary");
+      const listEl = document.getElementById("cartItemsList");
+      if (!sumEl || !listEl) return;
+
+      const totalMonto = state.carrito.reduce((acc, it) => acc + Number(it.subtotal || 0), 0);
+      sumEl.textContent = `Carrito (${state.carrito.length}): ${fmtMoney(totalMonto)}`;
+
+      if (!state.carrito.length) {
+        listEl.innerHTML = `<div class="sub">Carrito vacío. Sumá ítems con "+ Al carrito" para cobrar todo junto.</div>`;
+        return;
+      }
+
+      listEl.innerHTML = state.carrito.map(it => `
+        <div class="cart-item">
+          <div style="min-width:0;">
+            <strong>${fmtNum(it.cantidad)} ${esc(it.unidad)}</strong> x ${esc(it.nombre)}
+            ${it.detalle ? `<span class="sub">(${esc(it.detalle)})</span>` : ""}
+            <div class="sub" style="color:var(--ok-text);">${fmtMoney(it.subtotal)}</div>
+          </div>
+          <button class="danger sm" onclick="quitarDelCarrito('${esc(it.uid)}')">Quitar</button>
+        </div>
+      `).join("");
+    }
+
+    async function cobrarCarrito() {
+      if (!state.carrito.length) {
+        alert("El carrito está vacío.");
+        return;
+      }
+      sincronizarDescuentoCarrito();
+      const desc = Math.min(99, Math.max(0, parseFloat(document.getElementById("vDesc").value) || 0));
+      await ejecutarVentaItems(state.carrito.slice(), desc, true);
     }
 
     async function registrarVenta() {
+      const item = construirItemValidado();
+      if (!item) return;
+      const desc = Math.min(99, Math.max(0, parseFloat(document.getElementById("vDesc").value) || 0));
+      await ejecutarVentaItems([item], desc, false);
+    }
+
+    async function ejecutarVentaItems(items, desc, limpiarCarrito) {
       const cliente = document.getElementById("vCliente").value || "X";
-      const itemVal = document.getElementById("vItem").value;
-      const isLibre = itemVal === "LIBRE";
-      const cant = parseFloat(document.getElementById(isLibre ? "vCantLibre" : "vCant").value) || 1;
-      const desc = parseFloat(document.getElementById(isLibre ? "vDescLibre" : "vDesc").value) || 0;
-      const total = parseFloat(document.getElementById("vTotal").value);
-      const detalle = document.getElementById("vDetalle").value.trim() || "Venta";
+      const detalleExtra = document.getElementById("vDetalle").value.trim();
       const usuario = document.getElementById("userSelect").value;
 
-      if (!total || total <= 0) {
-        alert("Ingresá un total final válido mayor a 0.");
+      const reqP = {};
+      const reqV = {};
+
+      for (const it of items) {
+        const q = Number(it.cantidad || 1);
+        if (it.tipo_item === "producto" && it.item_id != null) {
+          reqP[it.item_id] = (reqP[it.item_id] || 0) + q;
+        } else if (it.tipo_item === "vinilo" && it.item_id != null) {
+          reqV[it.item_id] = (reqV[it.item_id] || 0) + q;
+        } else if (it.tipo_item === "promo") {
+          for (const c of it.componentes || []) {
+            const tc = c.tipo_item || "producto";
+            const qc = Number(c.cantidad || 1) * q;
+            if (tc === "producto" && c.item_id != null) reqP[c.item_id] = (reqP[c.item_id] || 0) + qc;
+            if (tc === "vinilo" && c.item_id != null) reqV[c.item_id] = (reqV[c.item_id] || 0) + qc;
+          }
+        }
+      }
+
+      for (const [pid, need] of Object.entries(reqP)) {
+        const p = state.productos.find(x => String(x.id) === String(pid));
+        if (p && need > Number(p.stock || 0)) {
+          alert(`Stock insuficiente de ${p.nombre} (requerido: ${fmtNum(need)} u, disponible: ${fmtNum(p.stock)} u).`);
+          return;
+        }
+      }
+      for (const [vid, need] of Object.entries(reqV)) {
+        const v = state.vinilos.find(x => String(x.id) === String(vid));
+        if (v && need > Number(v.metros || 0)) {
+          alert(`Metraje insuficiente de ${v.nombre} (requerido: ${fmtNum(need)} m, disponible: ${fmtNum(v.metros)} m).`);
+          return;
+        }
+      }
+
+      const totalVenta = round2(items.reduce((acc, it) => acc + Number(it.subtotal || 0), 0));
+      if (!totalVenta || totalVenta <= 0) {
+        alert("El total de la venta debe ser mayor a 0.");
         return;
       }
 
       try {
-        if (!isLibre) {
-          const [tipo, idStr] = itemVal.split(":");
-          const id = Number(idStr);
-          if (tipo === "P") {
-            const p = state.productos.find(x => x.id === id);
-            if (!p) throw new Error("Producto no encontrado");
-            if (cant > Number(p.stock)) {
-              alert(`Stock insuficiente de ${p.nombre} (disponible: ${p.stock} u).`);
-              return;
-            }
-            await apiPatch(`productos?id=eq.${id}`, { stock: Number(p.stock) - cant });
-            await apiPost("movimientos", {
-              fecha: ahoraStr(),
-              usuario,
-              tipo_item: "producto",
-              item_id: id,
-              item_nombre: p.nombre,
-              accion: "SALIDA",
-              cantidad: cant,
-              unidad: "u",
-              nota: `Venta a ${cliente}`
-            });
-          } else {
-            const v = state.vinilos.find(x => x.id === id);
-            if (!v) throw new Error("Vinilo no encontrado");
-            if (cant > Number(v.metros)) {
-              alert(`Metros insuficientes de ${v.nombre} (disponible: ${v.metros} m).`);
-              return;
-            }
-            await apiPatch(`vinilos?id=eq.${id}`, { metros: Number(v.metros) - cant });
-            await apiPost("movimientos", {
-              fecha: ahoraStr(),
-              usuario,
-              tipo_item: "vinilo",
-              item_id: id,
-              item_nombre: v.nombre,
-              accion: "SALIDA",
-              cantidad: cant,
-              unidad: "m",
-              nota: `Venta a ${cliente}`
-            });
-          }
+        for (const [pid, need] of Object.entries(reqP)) {
+          const p = state.productos.find(x => String(x.id) === String(pid));
+          if (!p) continue;
+          await apiPatch(`productos?id=eq.${p.id}`, { stock: Number(p.stock || 0) - need });
+          await apiPost("movimientos", {
+            fecha: ahoraStr(),
+            usuario,
+            tipo_item: "producto",
+            item_id: p.id,
+            item_nombre: p.nombre,
+            accion: "SALIDA",
+            cantidad: need,
+            unidad: "u",
+            nota: `Venta a ${cliente}`
+          });
         }
 
-        const concepto = desc > 0 ? `${detalle} (Desc. ${desc}%)` : detalle;
+        for (const [vid, need] of Object.entries(reqV)) {
+          const v = state.vinilos.find(x => String(x.id) === String(vid));
+          if (!v) continue;
+          await apiPatch(`vinilos?id=eq.${v.id}`, { metros: Number(v.metros || 0) - need });
+          await apiPost("movimientos", {
+            fecha: ahoraStr(),
+            usuario,
+            tipo_item: "vinilo",
+            item_id: v.id,
+            item_nombre: v.nombre,
+            accion: "SALIDA",
+            cantidad: need,
+            unidad: "m",
+            nota: `Venta a ${cliente}`
+          });
+        }
+
+        let detalleFinal = "";
+        if (items.length === 1) {
+          detalleFinal = items[0].detalle || items[0].nombre || "Venta";
+        } else {
+          const resumen = items.map(it => `${fmtNum(it.cantidad)}${it.unidad} ${it.nombre}`).join(" + ");
+          detalleFinal = detalleExtra ? `${resumen} (${detalleExtra})` : resumen;
+        }
+        if (desc > 0) {
+          detalleFinal = `${detalleFinal} [Desc. ${fmtNum(desc)}%]`;
+        }
+
         await apiPost("movimientos_caja", {
           fecha: ahoraStr(),
           usuario,
           tipo: "VENTA",
-          monto: total,
-          concepto,
-          detalle,
+          monto: totalVenta,
+          concepto: detalleFinal,
+          detalle: detalleFinal,
           cliente_nombre: cliente
         });
 
-        const nuevoSaldo = state.cajaSaldo + total;
+        const nuevoSaldo = round2(state.cajaSaldo + totalVenta);
         await apiPost("caja", { id: 1, saldo: nuevoSaldo }, { "Prefer": "resolution=merge-duplicates,return=representation" });
 
+        if (limpiarCarrito) {
+          state.carrito = [];
+          guardarLocal(LS_CARRITO, []);
+        }
+        state.borradorVenta.cant = "1";
+        state.borradorVenta.desc = "0";
+        state.borradorVenta.total = "";
+        state.borradorVenta.detalle = "";
+
         await cargarTodo();
-        alert("Venta registrada correctamente.");
+        alert(limpiarCarrito ? "Carrito cobrado correctamente." : "Venta registrada correctamente.");
       } catch (err) {
         alert(`Error al registrar venta: ${err.message}`);
       }
@@ -811,7 +1357,7 @@
         return;
       }
 
-      const nuevoSaldo = tipo === "RETIRO_PERSONAL" ? state.cajaSaldo - monto : state.cajaSaldo + monto;
+      const nuevoSaldo = tipo === "RETIRO_PERSONAL" ? round2(state.cajaSaldo - monto) : round2(state.cajaSaldo + monto);
 
       try {
         await apiPost("movimientos_caja", {
@@ -829,6 +1375,162 @@
       } catch (err) {
         alert(`Error en caja: ${err.message}`);
       }
+    }
+
+    /* ======================== PROMOS / COMBOS MODAL ======================== */
+    function abrirModalPromos() {
+      tempComboComponentes = [];
+      pintarModalPromos();
+      document.getElementById("genericModal").classList.add("open");
+    }
+
+    function pintarModalPromos() {
+      const prodOpts = state.productos.map(p => `<option value="producto:${p.id}">[Prod] ${esc(p.nombre)} (${fmtNum(p.stock)} u)</option>`);
+      const vinOpts = state.vinilos.map(v => `<option value="vinilo:${v.id}">[Vinilo] ${esc(v.nombre)} (${fmtNum(v.metros)} m)</option>`);
+      const allOpts = prodOpts.concat(vinOpts).join("");
+
+      const compsHtml = tempComboComponentes.length
+        ? tempComboComponentes.map((c, idx) => `
+          <div class="cart-item">
+            <span><strong>${fmtNum(c.cantidad)} ${esc(c.unidad)}</strong> · ${esc(c.nombre)}</span>
+            <button class="danger sm" onclick="quitarCompCombo(${idx})">Quitar</button>
+          </div>
+        `).join("")
+        : `<div class="sub">Sin componentes (promo libre) o agregá productos/vinilos que descuentan stock.</div>`;
+
+      const promosHtml = state.promociones.length
+        ? state.promociones.map(pr => {
+          const comps = normalizarComponentes(pr.componentes);
+          const compTxt = comps.length
+            ? comps.map(c => `${fmtNum(c.cantidad)} ${esc(c.unidad)} ${esc(c.nombre)}`).join(", ")
+            : "Promo libre";
+          return `
+            <div class="card">
+              <div class="info">
+                <div class="name">${esc(pr.nombre)} · <span style="color:var(--ok-text);">${fmtMoney(pr.precio_final)}</span></div>
+                <div class="sub">${esc(pr.descripcion || "")} · Stock: ${esc(compTxt)}</div>
+              </div>
+              <button class="danger sm" onclick="borrarPromo('${esc(String(pr.id))}')">Borrar</button>
+            </div>
+          `;
+        }).join("")
+        : `<div class="sub">No hay promos o combos guardados.</div>`;
+
+      document.getElementById("modalContent").innerHTML = `
+        <h3>Promos y Combos (Precio Final Fijo)</h3>
+        <div class="grid-2">
+          <div class="field"><label>Nombre combo *</label><input id="prNombre" placeholder="Ej. Combo Taza + 2 Llaveros" /></div>
+          <div class="field"><label>Precio final ($) *</label><input id="prPrecio" type="number" step="any" placeholder="Ej. 12000" /></div>
+        </div>
+        <div class="field"><label>Descripción (opcional)</label><input id="prDesc" placeholder="Detalle del combo" /></div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label>Artículo que descuenta stock</label>
+            <select id="prCompSel">${allOpts || `<option value="">Sin artículos</option>`}</select>
+          </div>
+          <div class="field">
+            <label>Cantidad por combo</label>
+            <div class="row-actions">
+              <input id="prCompCant" type="number" step="any" min="0.01" value="1" style="flex:1;" />
+              <button class="secondary sm" onclick="agregarCompCombo()">+ Sumar</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="prCompsLista">${compsHtml}</div>
+
+        <div class="modal-actions">
+          <button class="secondary" onclick="cerrarModal()">Cerrar</button>
+          <button class="ok" onclick="guardarPromo()">Guardar Combo</button>
+        </div>
+
+        <hr style="border:0; border-top:1px solid var(--card-border); margin:8px 0;" />
+        <strong>Combos activos</strong>
+        <div>${promosHtml}</div>
+      `;
+    }
+
+    function agregarCompCombo() {
+      const sel = document.getElementById("prCompSel").value;
+      const cant = parseFloat(document.getElementById("prCompCant").value);
+      if (!sel || !cant || cant <= 0) {
+        alert("Elegí un artículo y una cantidad válida.");
+        return;
+      }
+      const [tipo, idStr] = sel.split(":");
+      const id = Number(idStr);
+      if (tipo === "producto") {
+        const p = state.productos.find(x => x.id === id);
+        if (!p) return;
+        const prev = tempComboComponentes.find(x => x.tipo_item === "producto" && x.item_id === id);
+        if (prev) prev.cantidad = round2(Number(prev.cantidad) + cant);
+        else tempComboComponentes.push({ tipo_item: "producto", item_id: id, nombre: p.nombre, cantidad: cant, unidad: "u" });
+      } else {
+        const v = state.vinilos.find(x => x.id === id);
+        if (!v) return;
+        const prev = tempComboComponentes.find(x => x.tipo_item === "vinilo" && x.item_id === id);
+        if (prev) prev.cantidad = round2(Number(prev.cantidad) + cant);
+        else tempComboComponentes.push({ tipo_item: "vinilo", item_id: id, nombre: v.nombre, cantidad: cant, unidad: "m" });
+      }
+      pintarModalPromos();
+    }
+
+    function quitarCompCombo(idx) {
+      tempComboComponentes.splice(idx, 1);
+      pintarModalPromos();
+    }
+
+    async function guardarPromo() {
+      const nombre = document.getElementById("prNombre").value.trim();
+      const precioFinal = parseFloat(document.getElementById("prPrecio").value);
+      const descripcion = document.getElementById("prDesc").value.trim();
+
+      if (!nombre) {
+        alert("Ingresá un nombre para la promo o combo.");
+        return;
+      }
+      if (!precioFinal || precioFinal <= 0) {
+        alert("Ingresá un precio final mayor a 0.");
+        return;
+      }
+
+      const maxId = state.promociones.reduce((m, x) => Math.max(m, Number(x.id) || 0), 0);
+      const nuevaPromo = {
+        id: maxId + 1,
+        nombre,
+        descripcion,
+        precio_final: round2(precioFinal),
+        componentes: tempComboComponentes.slice()
+      };
+
+      state.promociones.push(nuevaPromo);
+      guardarLocal(LS_PROMOS, state.promociones);
+
+      try {
+        await apiPost("promociones", {
+          id: nuevaPromo.id,
+          nombre: nuevaPromo.nombre,
+          descripcion: nuevaPromo.descripcion,
+          precio_final: nuevaPromo.precio_final,
+          componentes_json: JSON.stringify(nuevaPromo.componentes)
+        }, { "Prefer": "resolution=merge-duplicates,return=representation" });
+      } catch (_) {}
+
+      tempComboComponentes = [];
+      pintarModalPromos();
+      renderizarVista();
+    }
+
+    async function borrarPromo(idStr) {
+      if (!confirm("¿Eliminar este combo / promo?")) return;
+      state.promociones = state.promociones.filter(x => String(x.id) !== String(idStr));
+      guardarLocal(LS_PROMOS, state.promociones);
+      try {
+        await apiDelete(`promociones?id=eq.${idStr}`);
+      } catch (_) {}
+      pintarModalPromos();
+      renderizarVista();
     }
 
     /* ======================== 2. CLIENTES ======================== */
@@ -902,7 +1604,7 @@
       }
     }
 
-    /* ======================== 3. PRODUCTOS ======================== */
+    /* ======================== 3. PRODUCTOS + MAYORISTA ======================== */
     function renderProductos(main) {
       const q = state.filtro.toLowerCase();
       const items = state.productos.filter(p => `${p.nombre} ${p.proveedor || ""}`.toLowerCase().includes(q));
@@ -914,13 +1616,17 @@
         </div>
         ${items.length === 0 ? `<div class="sub">No hay productos cargados.</div>` : items.map(p => {
           const low = Number(p.stock) <= Number(p.stock_minimo);
+          const may = getMayoristaCfg(p);
+          const mayTxt = may.cantidad_minima > 0 && may.precio_mayorista > 0
+            ? ` · Mayorista (${fmtNum(may.cantidad_minima)}+ u): ${fmtMoney(may.precio_mayorista)}`
+            : "";
           return `
             <div class="card ${low ? "low" : ""}">
               ${p.foto_url ? `<img class="thumb" src="${esc(p.foto_url)}" alt="" />` : `<div class="thumb"></div>`}
               <div class="info">
                 <div class="name">${esc(p.nombre)} ${low ? "· [STOCK BAJO]" : ""}</div>
-                <div class="sub">Prov: ${esc(p.proveedor || "—")} · Costo: ${fmtMoney(p.costo)} · Solo: ${fmtMoney(p.precio_venta)} · Pers: ${fmtMoney(p.precio_personalizado)}</div>
-                <div class="stock ${low ? "low" : ""}">Stock: ${Number(p.stock)} u (Mín: ${Number(p.stock_minimo)} u)</div>
+                <div class="sub">Prov: ${esc(p.proveedor || "—")} · Costo: ${fmtMoney(p.costo)} · Solo: ${fmtMoney(p.precio_venta)} · Pers: ${fmtMoney(p.precio_personalizado)}${mayTxt}</div>
+                <div class="stock ${low ? "low" : ""}">Stock: ${fmtNum(p.stock)} u (Mín: ${fmtNum(p.stock_minimo)} u)</div>
               </div>
               <div class="card-actions">
                 <button class="sm" onclick="abrirModalStock('producto', ${p.id})">Mover</button>
@@ -935,6 +1641,7 @@
 
     function abrirModalProducto(id = null) {
       const p = id ? state.productos.find(x => x.id === id) : null;
+      const may = p ? getMayoristaCfg(p) : { cantidad_minima: 0, precio_mayorista: 0 };
       const provOpts = [`<option value="">Sin proveedor</option>`]
         .concat(state.proveedores.map(pr => `<option value="${esc(pr.nombre)}" ${p?.proveedor === pr.nombre ? "selected" : ""}>${esc(pr.nombre)}</option>`))
         .join("");
@@ -951,6 +1658,10 @@
           <div class="field"><label>Costo ($)</label><input id="pCosto" type="number" step="any" value="${p ? Number(p.costo || 0) : 0}" /></div>
           <div class="field"><label>Venta solo ($)</label><input id="pVenta" type="number" step="any" value="${p ? Number(p.precio_venta || 0) : 0}" /></div>
           <div class="field"><label>Personalizado ($)</label><input id="pPers" type="number" step="any" value="${p ? Number(p.precio_personalizado || 0) : 0}" /></div>
+        </div>
+        <div class="grid-2">
+          <div class="field"><label>Cant. mín. mayorista (0 = off)</label><input id="pMayCant" type="number" step="any" min="0" value="${may.cantidad_minima}" /></div>
+          <div class="field"><label>Precio unit. mayorista ($)</label><input id="pMayPrecio" type="number" step="any" min="0" value="${may.precio_mayorista}" /></div>
         </div>
         <div class="field"><label>URL de foto (opcional)</label><input id="pFoto" value="${esc(p?.foto_url || "")}" /></div>
         <div class="modal-actions">
@@ -971,13 +1682,25 @@
         precio_personalizado: parseFloat(document.getElementById("pPers").value) || 0,
         foto_url: document.getElementById("pFoto").value.trim()
       };
+      const mayCant = Math.max(0, parseFloat(document.getElementById("pMayCant").value) || 0);
+      const mayPrecio = Math.max(0, parseFloat(document.getElementById("pMayPrecio").value) || 0);
+
       if (!payload.nombre) {
         alert("El nombre del producto es obligatorio.");
         return;
       }
       try {
-        if (id) await apiPatch(`productos?id=eq.${id}`, payload);
-        else await apiPost("productos", payload);
+        let savedId = id;
+        if (id) {
+          await apiPatch(`productos?id=eq.${id}`, payload);
+        } else {
+          const created = await apiPost("productos", payload);
+          if (Array.isArray(created) && created[0]?.id) savedId = created[0].id;
+        }
+        const key = String(savedId ?? payload.nombre);
+        state.mayorista[key] = { cantidad_minima: mayCant, precio_mayorista: mayPrecio };
+        guardarLocal(LS_MAYORISTA, state.mayorista);
+
         cerrarModal();
         await cargarTodo();
       } catch (err) {
@@ -1004,7 +1727,7 @@
               <div class="info">
                 <div class="name">${esc(v.nombre)} ${marcaMod ? `[${esc(marcaMod)}]` : ""} ${low ? "· [STOCK BAJO]" : ""}</div>
                 <div class="sub">Prov: ${esc(v.proveedor || "—")} · Costo/m: ${fmtMoney(v.costo)} · Venta/m: ${fmtMoney(v.precio_venta)}</div>
-                <div class="stock ${low ? "low" : ""}">Disponible: ${Number(v.metros)} m (Mín: ${Number(v.metros_minimo)} m)</div>
+                <div class="stock ${low ? "low" : ""}">Disponible: ${fmtNum(v.metros)} m (Mín: ${fmtNum(v.metros_minimo)} m)</div>
               </div>
               <div class="card-actions">
                 <button class="sm" onclick="abrirModalStock('vinilo', ${v.id})">Mover</button>
@@ -1082,7 +1805,7 @@
 
       abrirModal(`
         <h3>Mover: ${esc(item.nombre)}</h3>
-        <div class="sub">Actual: ${actual} ${unidad} · Usuario: ${esc(document.getElementById("userSelect").value)}</div>
+        <div class="sub">Actual: ${fmtNum(actual)} ${unidad} · Usuario: ${esc(document.getElementById("userSelect").value)}</div>
         <div class="field">
           <label>Tipo de movimiento</label>
           <select id="movAccion">
@@ -1122,7 +1845,7 @@
       const actual = tipo === "producto" ? Number(item.stock) : Number(item.metros);
       const unidad = tipo === "producto" ? "u" : "m";
       if (accion === "SALIDA" && cant > actual) {
-        alert(`Stock insuficiente (disponible: ${actual} ${unidad}).`);
+        alert(`Stock insuficiente (disponible: ${fmtNum(actual)} ${unidad}).`);
         return;
       }
 
@@ -1225,7 +1948,7 @@
             <div class="card">
               <div class="info">
                 <div class="name" style="color:${isOut ? "var(--danger-text)" : "var(--ok-text)"}">
-                  ${isOut ? "-" : "+"}${Number(m.cantidad)} ${esc(m.unidad)} · ${esc(m.item_nombre)}
+                  ${isOut ? "-" : "+"}${fmtNum(m.cantidad)} ${esc(m.unidad)} · ${esc(m.item_nombre)}
                 </div>
                 <div class="sub">${esc(m.fecha)} · Usuario: ${esc(m.usuario || "Dante")} ${m.nota ? `· ${esc(m.nota)}` : ""}</div>
               </div>
