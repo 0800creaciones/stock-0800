@@ -682,14 +682,16 @@
       }
 
       const sel = document.getElementById("userSelect");
-      sel.innerHTML = "";
-      state.config.usuarios_json.forEach(u => {
-        const opt = document.createElement("option");
-        opt.value = u;
-        opt.textContent = u;
-        if (u === state.config.usuario_activo) opt.selected = true;
-        sel.appendChild(opt);
-      });
+      if (sel) {
+        sel.innerHTML = "";
+        state.config.usuarios_json.forEach(u => {
+          const opt = document.createElement("option");
+          opt.value = u;
+          opt.textContent = u;
+          if (u === state.config.usuario_activo) opt.selected = true;
+          sel.appendChild(opt);
+        });
+      }
     }
 
     async function cambiarUsuarioActivo() {
@@ -1878,7 +1880,7 @@
               <div class="info">
                 <div class="name">${esc(c.nombre)}</div>
                 <div class="sub">
-                  Tel: ${esc(c.telefono || "—")} · IG: ${esc(c.instagram || "—")}
+                  Tel: ${esc(c.telefono || "—")} · Dir: ${esc(c.direccion || c.instagram || "—")}
                   ${c.notas ? `<br/>Nota: ${esc(c.notas)}` : ""}
                 </div>
                 <div class="stock">Compras: ${compras.length} · Total: ${fmtMoney(gastado)}</div>
@@ -1899,8 +1901,8 @@
         <h3>${c ? "Editar cliente" : "Nuevo cliente"}</h3>
         <div class="field"><label>Nombre *</label><input id="cNombre" value="${esc(c?.nombre || "")}" /></div>
         <div class="field"><label>Teléfono / WhatsApp</label><input id="cTel" value="${esc(c?.telefono || "")}" /></div>
-        <div class="field"><label>Instagram</label><input id="cIg" value="${esc(c?.instagram || "")}" /></div>
-        <div class="field"><label>Notas</label><input id="cNotas" value="${esc(c?.notas || "")}" /></div>
+        <div class="field"><label>Dirección</label><input id="cDir" value="${esc(c?.direccion || c?.instagram || "")}" /></div>
+        <div class="field"><label>Notas / Preferencias</label><input id="cNotas" value="${esc(c?.notas || "")}" /></div>
         <div class="modal-actions">
           <button class="secondary" onclick="cerrarModal()">Cancelar</button>
           <button onclick="guardarCliente(${id || "null"})">Guardar</button>
@@ -1909,10 +1911,11 @@
     }
 
     async function guardarCliente(id) {
+      const anterior = id ? state.clientes.find(x => x.id === id) : null;
       const payload = {
         nombre: document.getElementById("cNombre").value.trim(),
         telefono: document.getElementById("cTel").value.trim(),
-        instagram: document.getElementById("cIg").value.trim(),
+        direccion: document.getElementById("cDir").value.trim(),
         notas: document.getElementById("cNotas").value.trim()
       };
       if (!payload.nombre) {
@@ -1920,7 +1923,12 @@
         return;
       }
       try {
-        if (id) await apiPatch(`clientes?id=eq.${id}`, payload);
+        if (id) {
+          await apiPatch(`clientes?id=eq.${id}`, payload);
+          if (anterior && anterior.nombre && anterior.nombre !== payload.nombre) {
+            await apiPatch(`movimientos_caja?cliente_id=eq.${id}`, { cliente_nombre: payload.nombre, motivo: `Venta a ${payload.nombre}` }).catch(() => {});
+          }
+        }
         else await apiPost("clientes", payload);
         cerrarModal();
         await cargarTodo();
@@ -1941,16 +1949,18 @@
         </div>
         ${items.length === 0 ? `<div class="sub">No hay productos cargados.</div>` : items.map(p => {
           const low = Number(p.stock) <= Number(p.stock_minimo);
+          const costoVal = Number(p.precio_costo ?? p.costo ?? 0);
+          const fotoVal = p.foto_url || p.foto_path || "";
           const may = getMayoristaCfg(p);
           const mayTxt = may.cantidad_minima > 0 && may.precio_mayorista > 0
             ? ` · Mayorista (${fmtNum(may.cantidad_minima)}+ u): ${fmtMoney(may.precio_mayorista)}`
             : "";
           return `
             <div class="card ${low ? "low" : ""}">
-              ${p.foto_url ? `<img class="thumb" src="${esc(p.foto_url)}" alt="" />` : `<div class="thumb"></div>`}
+              ${fotoVal ? `<img class="thumb" src="${esc(fotoVal)}" alt="" />` : `<div class="thumb"></div>`}
               <div class="info">
                 <div class="name">${esc(p.nombre)} ${low ? "· [STOCK BAJO]" : ""}</div>
-                <div class="sub">Prov: ${esc(p.proveedor || "—")} · Costo: ${fmtMoney(p.costo)} · Solo: ${fmtMoney(p.precio_venta)} · Pers: ${fmtMoney(p.precio_personalizado)}${mayTxt}</div>
+                <div class="sub">Prov: ${esc(p.proveedor || "—")} · Costo: ${fmtMoney(costoVal)} · Solo: ${fmtMoney(p.precio_venta)} · Pers: ${fmtMoney(p.precio_personalizado)}${mayTxt}</div>
                 <div class="stock ${low ? "low" : ""}">Stock: ${fmtNum(p.stock)} u (Mín: ${fmtNum(p.stock_minimo)} u)</div>
               </div>
               <div class="card-actions">
@@ -1980,7 +1990,7 @@
           <div class="field"><label>Stock mínimo</label><input id="pMin" type="number" step="any" value="${p ? Number(p.stock_minimo) : 1}" /></div>
         </div>
         <div class="grid-3">
-          <div class="field"><label>Costo ($)</label><input id="pCosto" type="number" step="any" value="${p ? Number(p.costo || 0) : 0}" /></div>
+          <div class="field"><label>Costo ($)</label><input id="pCosto" type="number" step="any" value="${p ? Number(p.precio_costo ?? p.costo ?? 0) : 0}" /></div>
           <div class="field"><label>Venta solo ($)</label><input id="pVenta" type="number" step="any" value="${p ? Number(p.precio_venta || 0) : 0}" /></div>
           <div class="field"><label>Personalizado ($)</label><input id="pPers" type="number" step="any" value="${p ? Number(p.precio_personalizado || 0) : 0}" /></div>
         </div>
@@ -1988,7 +1998,7 @@
           <div class="field"><label>Cant. mín. mayorista (0 = off)</label><input id="pMayCant" type="number" step="any" min="0" value="${may.cantidad_minima}" /></div>
           <div class="field"><label>Precio unit. mayorista ($)</label><input id="pMayPrecio" type="number" step="any" min="0" value="${may.precio_mayorista}" /></div>
         </div>
-        <div class="field"><label>URL de foto (opcional)</label><input id="pFoto" value="${esc(p?.foto_url || "")}" /></div>
+        <div class="field"><label>URL de foto (opcional)</label><input id="pFoto" value="${esc(p?.foto_url || p?.foto_path || "")}" /></div>
         <div class="modal-actions">
           <button class="secondary" onclick="cerrarModal()">Cancelar</button>
           <button onclick="guardarProducto(${id || "null"})">Guardar</button>
@@ -2002,7 +2012,7 @@
         proveedor: document.getElementById("pProv").value,
         stock: parseFloat(document.getElementById("pStock").value) || 0,
         stock_minimo: parseFloat(document.getElementById("pMin").value) || 0,
-        costo: parseFloat(document.getElementById("pCosto").value) || 0,
+        precio_costo: parseFloat(document.getElementById("pCosto").value) || 0,
         precio_venta: parseFloat(document.getElementById("pVenta").value) || 0,
         precio_personalizado: parseFloat(document.getElementById("pPers").value) || 0,
         foto_url: document.getElementById("pFoto").value.trim()
@@ -2095,10 +2105,10 @@
           const marcaMod = [v.marca, v.modelo].filter(Boolean).join(" / ");
           return `
             <div class="card ${low ? "low" : ""}">
-              ${v.foto_url ? `<img class="thumb" src="${esc(v.foto_url)}" alt="" />` : `<div class="thumb"></div>`}
+              ${(v.foto_url || v.foto_path) ? `<img class="thumb" src="${esc(v.foto_url || v.foto_path)}" alt="" />` : `<div class="thumb"></div>`}
               <div class="info">
                 <div class="name">${esc(v.nombre)} ${marcaMod ? `[${esc(marcaMod)}]` : ""} ${low ? "· [STOCK BAJO]" : ""}</div>
-                <div class="sub">Prov: ${esc(v.proveedor || "—")} · Costo/m: ${fmtMoney(v.costo)} · Venta/m: ${fmtMoney(v.precio_venta)}</div>
+                <div class="sub">Prov: ${esc(v.proveedor || "—")} · Costo/m: ${fmtMoney(v.precio_costo ?? v.costo ?? 0)} · Venta/m: ${fmtMoney(v.precio_venta)}</div>
                 <div class="stock ${low ? "low" : ""}">Disponible: ${fmtNum(v.metros)} m (Mín: ${fmtNum(v.metros_minimo)} m)</div>
               </div>
               <div class="card-actions">
@@ -2131,10 +2141,10 @@
           <div class="field"><label>Mínimo alerta (m)</label><input id="vMin" type="number" step="any" value="${v ? Number(v.metros_minimo) : 1}" /></div>
         </div>
         <div class="grid-2">
-          <div class="field"><label>Costo por metro ($)</label><input id="vCosto" type="number" step="any" value="${v ? Number(v.costo || 0) : 0}" /></div>
+          <div class="field"><label>Costo por metro ($)</label><input id="vCosto" type="number" step="any" value="${v ? Number(v.precio_costo ?? v.costo ?? 0) : 0}" /></div>
           <div class="field"><label>Venta por metro ($)</label><input id="vVenta" type="number" step="any" value="${v ? Number(v.precio_venta || 0) : 0}" /></div>
         </div>
-        <div class="field"><label>URL de foto (opcional)</label><input id="vFoto" value="${esc(v?.foto_url || "")}" /></div>
+        <div class="field"><label>URL de foto (opcional)</label><input id="vFoto" value="${esc(v?.foto_url || v?.foto_path || "")}" /></div>
         <div class="modal-actions">
           <button class="secondary" onclick="cerrarModal()">Cancelar</button>
           <button onclick="guardarVinilo(${id || "null"})">Guardar</button>
@@ -2150,7 +2160,7 @@
         proveedor: document.getElementById("vProv").value,
         metros: parseFloat(document.getElementById("vMetros").value) || 0,
         metros_minimo: parseFloat(document.getElementById("vMin").value) || 0,
-        costo: parseFloat(document.getElementById("vCosto").value) || 0,
+        precio_costo: parseFloat(document.getElementById("vCosto").value) || 0,
         precio_venta: parseFloat(document.getElementById("vVenta").value) || 0,
         foto_url: document.getElementById("vFoto").value.trim()
       };
@@ -2261,7 +2271,7 @@
             <div class="info">
               <div class="name">${esc(pr.nombre)}</div>
               <div class="sub">
-                Rubro: ${esc(pr.rubro || "—")} · Contacto: ${esc(pr.contacto || "—")}
+                Contacto: ${esc(pr.contacto || "—")} · Dir: ${esc(pr.direccion || pr.rubro || "—")}
                 ${pr.notas ? `<br/>Nota: ${esc(pr.notas)}` : ""}
               </div>
             </div>
@@ -2279,9 +2289,9 @@
       abrirModal(`
         <h3>${pr ? "Editar proveedor" : "Nuevo proveedor"}</h3>
         <div class="field"><label>Nombre *</label><input id="prNombre" value="${esc(pr?.nombre || "")}" /></div>
-        <div class="field"><label>Rubro</label><input id="prRubro" value="${esc(pr?.rubro || "")}" placeholder="Ej. Vinilos / Insumos sublimación" /></div>
-        <div class="field"><label>Teléfono / Web / Contacto</label><input id="prContacto" value="${esc(pr?.contacto || "")}" /></div>
-        <div class="field"><label>Notas</label><input id="prNotas" value="${esc(pr?.notas || "")}" /></div>
+        <div class="field"><label>Teléfono / Contacto</label><input id="prContacto" value="${esc(pr?.contacto || "")}" /></div>
+        <div class="field"><label>Dirección</label><input id="prDir" value="${esc(pr?.direccion || pr?.rubro || "")}" placeholder="Ej. Calle / Av. y altura, localidad" /></div>
+        <div class="field"><label>Notas / Rubro</label><input id="prNotas" value="${esc(pr?.notas || "")}" /></div>
         <div class="modal-actions">
           <button class="secondary" onclick="cerrarModal()">Cancelar</button>
           <button onclick="guardarProveedor(${id || "null"})">Guardar</button>
@@ -2290,10 +2300,11 @@
     }
 
     async function guardarProveedor(id) {
+      const anterior = id ? state.proveedores.find(x => x.id === id) : null;
       const payload = {
         nombre: document.getElementById("prNombre").value.trim(),
-        rubro: document.getElementById("prRubro").value.trim(),
         contacto: document.getElementById("prContacto").value.trim(),
+        direccion: document.getElementById("prDir").value.trim(),
         notas: document.getElementById("prNotas").value.trim()
       };
       if (!payload.nombre) {
@@ -2301,7 +2312,13 @@
         return;
       }
       try {
-        if (id) await apiPatch(`proveedores?id=eq.${id}`, payload);
+        if (id) {
+          await apiPatch(`proveedores?id=eq.${id}`, payload);
+          if (anterior && anterior.nombre && anterior.nombre !== payload.nombre) {
+            await apiPatch(`productos?proveedor=eq.${encodeURIComponent(anterior.nombre)}`, { proveedor: payload.nombre }).catch(() => {});
+            await apiPatch(`vinilos?proveedor=eq.${encodeURIComponent(anterior.nombre)}`, { proveedor: payload.nombre }).catch(() => {});
+          }
+        }
         else await apiPost("proveedores", payload);
         cerrarModal();
         await cargarTodo();
