@@ -3,18 +3,22 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Control de Stock — Móvil</title>
+  <title>0800 Creaciones — Control Total</title>
   <style>
     :root {
       --bg: #0f172a;
       --card: #1e293b;
+      --card-2: #162032;
       --card-border: #334155;
       --text: #f8fafc;
       --muted: #94a3b8;
       --accent: #3b82f6;
       --accent-hover: #2563eb;
-      --ok: #4ade80;
-      --danger: #f87171;
+      --ok: #22c55e;
+      --ok-text: #4ade80;
+      --danger: #ef4444;
+      --danger-text: #f87171;
+      --warn: #f59e0b;
     }
 
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
@@ -22,17 +26,17 @@
       margin: 0;
       background: var(--bg);
       color: var(--text);
-      padding-bottom: 40px;
+      padding-bottom: 48px;
     }
 
     header {
       position: sticky;
       top: 0;
-      z-index: 10;
-      background: rgba(15, 23, 42, 0.95);
+      z-index: 15;
+      background: rgba(15, 23, 42, 0.96);
       backdrop-filter: blur(8px);
       border-bottom: 1px solid var(--card-border);
-      padding: 12px 14px;
+      padding: 10px 12px;
     }
 
     .top-row {
@@ -50,11 +54,12 @@
     }
 
     .brand img {
-      width: 40px;
-      height: 40px;
+      width: 38px;
+      height: 38px;
       border-radius: 8px;
       object-fit: cover;
       background: var(--card);
+      flex-shrink: 0;
     }
 
     .brand-title {
@@ -65,13 +70,19 @@
       text-overflow: ellipsis;
     }
 
+    .brand-sub {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
     .controls {
       display: flex;
       gap: 6px;
       align-items: center;
+      flex-shrink: 0;
     }
 
-    select, input, button {
+    select, input, textarea, button {
       border-radius: 8px;
       border: 1px solid var(--card-border);
       background: var(--card);
@@ -80,29 +91,43 @@
       font-size: 14px;
     }
 
+    input, select, textarea { width: 100%; }
+    .controls select, .controls button { width: auto; }
+
     button {
       background: var(--accent);
       border-color: var(--accent);
       font-weight: 600;
       cursor: pointer;
+      white-space: nowrap;
     }
 
     button:hover { background: var(--accent-hover); }
     button.secondary { background: #334155; border-color: #475569; }
+    button.secondary:hover { background: #475569; }
+    button.ok { background: #16a34a; border-color: #16a34a; }
+    button.ok:hover { background: #15803d; }
+    button.danger { background: #dc2626; border-color: #dc2626; }
+    button.danger:hover { background: #b91c1c; }
+    button.sm { padding: 6px 9px; font-size: 12px; }
 
     .tabs {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      display: flex;
       gap: 6px;
       margin-top: 10px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+      scrollbar-width: none;
     }
+    .tabs::-webkit-scrollbar { display: none; }
 
     .tab-btn {
       background: var(--card);
       border: 1px solid var(--card-border);
       color: var(--muted);
-      padding: 8px;
+      padding: 7px 11px;
       font-size: 13px;
+      flex-shrink: 0;
     }
 
     .tab-btn.active {
@@ -111,12 +136,75 @@
       color: #fff;
     }
 
-    main { padding: 12px 14px; max-width: 720px; margin: 0 auto; }
+    main { padding: 12px; max-width: 780px; margin: 0 auto; }
 
-    .search-box {
-      width: 100%;
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      padding: 14px;
       margin-bottom: 12px;
-      padding: 10px 12px;
+    }
+
+    .panel h3 {
+      margin: 0 0 10px 0;
+      font-size: 15px;
+    }
+
+    .saldo-box {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .saldo-valor {
+      font-size: 28px;
+      font-weight: 800;
+      color: var(--ok-text);
+      margin-top: 2px;
+    }
+
+    .saldo-stats {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 8px;
+    }
+
+    @media (max-width: 520px) {
+      .grid-3 { grid-template-columns: 1fr 1fr; }
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-bottom: 8px;
+    }
+
+    .field label {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .toolbar {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+      align-items: center;
     }
 
     .card {
@@ -126,15 +214,15 @@
       padding: 12px;
       margin-bottom: 10px;
       display: flex;
-      gap: 12px;
+      gap: 10px;
       align-items: center;
     }
 
     .card.low { border-color: var(--danger); border-width: 2px; }
 
     .thumb {
-      width: 58px;
-      height: 58px;
+      width: 54px;
+      height: 54px;
       border-radius: 8px;
       object-fit: cover;
       background: #0f172a;
@@ -142,20 +230,34 @@
     }
 
     .info { flex: 1; min-width: 0; }
-    .name { font-weight: 700; font-size: 15px; }
-    .sub { color: var(--muted); font-size: 12px; margin-top: 3px; }
-    .stock { font-weight: 700; font-size: 13px; margin-top: 5px; color: var(--ok); }
-    .stock.low { color: var(--danger); }
+    .name { font-weight: 700; font-size: 15px; word-break: break-word; }
+    .sub { color: var(--muted); font-size: 12px; margin-top: 3px; line-height: 1.35; }
+    .stock { font-weight: 700; font-size: 13px; margin-top: 5px; color: var(--ok-text); }
+    .stock.low { color: var(--danger-text); }
+
+    .card-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+
+    .row-actions {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
 
     .modal-backdrop {
       position: fixed;
       inset: 0;
-      background: rgba(0, 0, 0, 0.7);
+      background: rgba(0, 0, 0, 0.75);
       display: none;
       align-items: center;
       justify-content: center;
-      padding: 16px;
-      z-index: 30;
+      padding: 14px;
+      z-index: 40;
+      overflow-y: auto;
     }
 
     .modal-backdrop.open { display: flex; }
@@ -166,15 +268,29 @@
       border-radius: 14px;
       padding: 16px;
       width: 100%;
-      max-width: 400px;
+      max-width: 440px;
+      max-height: 90vh;
+      overflow-y: auto;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 8px;
     }
 
-    .modal h3 { margin: 0; font-size: 17px; }
-    .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 6px; }
-    .status-msg { font-size: 12px; color: var(--muted); margin-top: 6px; }
+    .modal h3 { margin: 0 0 4px 0; font-size: 17px; }
+    .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; }
+    .status-msg { font-size: 11px; color: var(--muted); margin-top: 6px; }
+    .badge {
+      display: inline-block;
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      background: #334155;
+      color: var(--text);
+    }
+    .badge.ok { background: rgba(34, 197, 94, 0.2); color: var(--ok-text); }
+    .badge.danger { background: rgba(239, 68, 68, 0.2); color: var(--danger-text); }
+    .badge.warn { background: rgba(245, 158, 11, 0.2); color: #fbbf24; }
   </style>
 </head>
 <body>
@@ -182,45 +298,34 @@
     <div class="top-row">
       <div class="brand">
         <img id="logoImg" src="" alt="" style="display:none;" />
-        <div class="brand-title" id="bizTitle">Control de Stock</div>
+        <div style="min-width:0;">
+          <div class="brand-title" id="bizTitle">0800 Creaciones</div>
+          <div class="brand-sub" id="bizInsta">Control Total · Nube Supabase</div>
+        </div>
       </div>
       <div class="controls">
-        <select id="userSelect" aria-label="Usuario activo"></select>
-        <button id="btnRefresh" class="secondary" onclick="cargarTodo()">↻</button>
+        <select id="userSelect" aria-label="Usuario activo" onchange="cambiarUsuarioActivo()"></select>
+        <button class="secondary sm" onclick="abrirModalUsuarios()" title="Usuarios">👥</button>
+        <button class="secondary sm" onclick="abrirModalConfig()" title="Configurar negocio">⚙️</button>
+        <button class="secondary sm" onclick="cargarTodo()" title="Actualizar">↻</button>
       </div>
     </div>
 
     <div class="tabs">
-      <button class="tab-btn active" id="tab-productos" onclick="cambiarTab('productos')">Productos</button>
+      <button class="tab-btn active" id="tab-caja" onclick="cambiarTab('caja')">Caja / Ventas</button>
+      <button class="tab-btn" id="tab-clientes" onclick="cambiarTab('clientes')">Clientes</button>
+      <button class="tab-btn" id="tab-productos" onclick="cambiarTab('productos')">Productos</button>
       <button class="tab-btn" id="tab-vinilos" onclick="cambiarTab('vinilos')">Vinilos</button>
+      <button class="tab-btn" id="tab-proveedores" onclick="cambiarTab('proveedores')">Proveedores</button>
       <button class="tab-btn" id="tab-movimientos" onclick="cambiarTab('movimientos')">Movimientos</button>
     </div>
     <div class="status-msg" id="statusMsg">Conectando con Supabase...</div>
   </header>
 
-  <main>
-    <input id="searchInput" class="search-box" type="search" placeholder="Buscar por nombre, marca o proveedor..." oninput="renderizarVista()" />
-    <div id="listContainer"></div>
-  </main>
+  <main id="appMain"></main>
 
-  <div class="modal-backdrop" id="movModal">
-    <div class="modal">
-      <h3 id="movTitle">Movimiento</h3>
-      <div class="sub" id="movSub"></div>
-      <label class="sub">Tipo de movimiento</label>
-      <select id="movAccion">
-        <option value="SALIDA">Salida / Venta / Corte</option>
-        <option value="INGRESO">Ingreso / Compra</option>
-      </select>
-      <label class="sub">Cantidad</label>
-      <input id="movCantidad" type="number" step="any" min="0.01" placeholder="Ej. 2 o 1.5" />
-      <label class="sub">Nota (opcional)</label>
-      <input id="movNota" type="text" placeholder="Ej. Pedido cliente" />
-      <div class="modal-actions">
-        <button class="secondary" onclick="cerrarModal()">Cancelar</button>
-        <button onclick="guardarMovimiento()">Confirmar</button>
-      </div>
-    </div>
+  <div class="modal-backdrop" id="genericModal">
+    <div class="modal" id="modalContent"></div>
   </div>
 
   <script>
@@ -235,16 +340,61 @@
     };
 
     let state = {
-      tab: "productos",
-      config: { nombre_negocio: "Control de Stock", logo_url: "", usuario_activo: "Yo", usuarios_json: ["Yo", "Pareja"] },
+      tab: "caja",
+      filtro: "",
+      filtroCaja: "Todos",
+      config: {
+        nombre_negocio: "0800 Creaciones",
+        logo_url: "",
+        logo_path: "",
+        instagram: "",
+        impresora: "",
+        usuario_activo: "Dante",
+        usuarios_json: ["Dante", "Yamilita"]
+      },
+      cajaSaldo: 0,
+      movimientosCaja: [],
+      clientes: [],
       productos: [],
       vinilos: [],
-      movimientos: [],
-      itemSeleccionado: null
+      proveedores: [],
+      movimientos: []
     };
+
+    function esc(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function fmtMoney(n) {
+      return "$" + Number(n || 0).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function ahoraStr() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+    }
+
+    function setStatus(msg) {
+      document.getElementById("statusMsg").textContent = msg;
+    }
 
     async function apiGet(path) {
       const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, { headers: HEADERS });
+      if (!res.ok) throw new Error(await res.text());
+      return res.json();
+    }
+
+    async function apiPost(path, body, extraHeaders = {}) {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+        method: "POST",
+        headers: { ...HEADERS, ...extraHeaders },
+        body: JSON.stringify(body)
+      });
       if (!res.ok) throw new Error(await res.text());
       return res.json();
     }
@@ -259,51 +409,58 @@
       return res.json();
     }
 
-    async function apiPost(path, body) {
+    async function apiDelete(path) {
       const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
-        method: "POST",
-        headers: HEADERS,
-        body: JSON.stringify(body)
+        method: "DELETE",
+        headers: HEADERS
       });
       if (!res.ok) throw new Error(await res.text());
-      return res.json();
-    }
-
-    function setStatus(msg) {
-      document.getElementById("statusMsg").textContent = msg;
+      return true;
     }
 
     function cambiarTab(tab) {
       state.tab = tab;
+      state.filtro = "";
       document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
-      document.getElementById(`tab-${tab}`).classList.add("active");
-      document.getElementById("searchInput").style.display = tab === "movimientos" ? "none" : "block";
+      const btn = document.getElementById(`tab-${tab}`);
+      if (btn) btn.classList.add("active");
       renderizarVista();
     }
 
     async function cargarTodo() {
       try {
         setStatus("Sincronizando con Supabase...");
-        const [cfgRows, prods, vins, movs] = await Promise.all([
+        const [cfgRows, cajaRows, movCaja, clientes, prods, vins, provs, movs] = await Promise.all([
           apiGet("config_negocio?id=eq.1"),
+          apiGet("caja?id=eq.1"),
+          apiGet("movimientos_caja?order=id.desc&limit=100"),
+          apiGet("clientes?order=nombre.asc"),
           apiGet("productos?order=nombre.asc"),
           apiGet("vinilos?order=nombre.asc"),
-          apiGet("movimientos?order=id.desc&limit=60")
+          apiGet("proveedores?order=nombre.asc"),
+          apiGet("movimientos?order=id.desc&limit=80")
         ]);
 
         if (cfgRows.length) {
           const cfg = cfgRows[0];
-          const users = Array.isArray(cfg.usuarios_json) && cfg.usuarios_json.length ? cfg.usuarios_json : ["Yo", "Pareja"];
+          const users = Array.isArray(cfg.usuarios_json) && cfg.usuarios_json.length ? cfg.usuarios_json : ["Dante", "Yamilita"];
           state.config = {
-            nombre_negocio: cfg.nombre_negocio || "Control de Stock",
+            nombre_negocio: cfg.nombre_negocio || "0800 Creaciones",
             logo_url: cfg.logo_url || "",
+            logo_path: cfg.logo_path || "",
+            instagram: cfg.instagram || "",
+            impresora: cfg.impresora || "",
             usuario_activo: cfg.usuario_activo || users[0],
             usuarios_json: users
           };
         }
 
+        state.cajaSaldo = cajaRows.length ? Number(cajaRows[0].saldo || 0) : 0;
+        state.movimientosCaja = movCaja || [];
+        state.clientes = clientes || [];
         state.productos = prods || [];
         state.vinilos = vins || [];
+        state.proveedores = provs || [];
         state.movimientos = movs || [];
 
         pintarHeader();
@@ -317,11 +474,15 @@
 
     function pintarHeader() {
       document.getElementById("bizTitle").textContent = state.config.nombre_negocio;
-      document.title = `${state.config.nombre_negocio} — Móvil`;
+      document.title = `${state.config.nombre_negocio} — Control Total`;
+      document.getElementById("bizInsta").textContent = state.config.instagram
+        ? `${state.config.instagram} · Nube Supabase`
+        : "Sistema de Stock, Ventas y Caja";
 
       const logo = document.getElementById("logoImg");
-      if (state.config.logo_url) {
-        logo.src = state.config.logo_url;
+      const src = state.config.logo_url || (state.config.logo_path && state.config.logo_path.startsWith("http") ? state.config.logo_path : "");
+      if (src) {
+        logo.src = src;
         logo.style.display = "block";
       } else {
         logo.style.display = "none";
@@ -338,81 +499,616 @@
       });
     }
 
-    function renderizarVista() {
-      const q = document.getElementById("searchInput").value.trim().toLowerCase();
-      const cont = document.getElementById("listContainer");
-      cont.innerHTML = "";
-
-      if (state.tab === "productos") {
-        const items = state.productos.filter(p => `${p.nombre} ${p.proveedor || ""}`.toLowerCase().includes(q));
-        items.forEach(p => {
-          const low = Number(p.stock) <= Number(p.stock_minimo);
-          const div = document.createElement("div");
-          div.className = `card ${low ? "low" : ""}`;
-          div.innerHTML = `
-            ${p.foto_url ? `<img class="thumb" src="${p.foto_url}" alt="" />` : `<div class="thumb"></div>`}
-            <div class="info">
-              <div class="name">${p.nombre} ${low ? "· [STOCK BAJO]" : ""}</div>
-              <div class="sub">Prov: ${p.proveedor || "—"} · Solo: $${Number(p.precio_venta || 0).toLocaleString()} · Pers: $${Number(p.precio_personalizado || 0).toLocaleString()}</div>
-              <div class="stock ${low ? "low" : ""}">Stock: ${Number(p.stock)} u (Mín: ${Number(p.stock_minimo)} u)</div>
-            </div>
-            <button onclick='abrirModal("producto", ${JSON.stringify(p).replace(/'/g, "&#39;")})'>Mover</button>
-          `;
-          cont.appendChild(div);
-        });
-      } else if (state.tab === "vinilos") {
-        const items = state.vinilos.filter(v => `${v.nombre} ${v.marca || ""} ${v.modelo || ""} ${v.proveedor || ""}`.toLowerCase().includes(q));
-        items.forEach(v => {
-          const low = Number(v.metros) <= Number(v.metros_minimo);
-          const marcaMod = [v.marca, v.modelo].filter(Boolean).join(" / ");
-          const div = document.createElement("div");
-          div.className = `card ${low ? "low" : ""}`;
-          div.innerHTML = `
-            ${v.foto_url ? `<img class="thumb" src="${v.foto_url}" alt="" />` : `<div class="thumb"></div>`}
-            <div class="info">
-              <div class="name">${v.nombre} ${marcaMod ? `[${marcaMod}]` : ""} ${low ? "· [STOCK BAJO]" : ""}</div>
-              <div class="sub">Prov: ${v.proveedor || "—"} · Venta/m: $${Number(v.precio_venta || 0).toLocaleString()}</div>
-              <div class="stock ${low ? "low" : ""}">Disponible: ${Number(v.metros)} m (Mín: ${Number(v.metros_minimo)} m)</div>
-            </div>
-            <button onclick='abrirModal("vinilo", ${JSON.stringify(v).replace(/'/g, "&#39;")})'>Mover</button>
-          `;
-          cont.appendChild(div);
-        });
-      } else {
-        state.movimientos.forEach(m => {
-          const isOut = m.accion === "SALIDA";
-          const div = document.createElement("div");
-          div.className = "card";
-          div.innerHTML = `
-            <div class="info">
-              <div class="name" style="color:${isOut ? "var(--danger)" : "var(--ok)"}">${isOut ? "-" : "+"}${Number(m.cantidad)} ${m.unidad} · ${m.item_nombre}</div>
-              <div class="sub">${m.fecha} · Usuario: ${m.usuario || "Yo"} ${m.nota ? `· ${m.nota}` : ""}</div>
-            </div>
-          `;
-          cont.appendChild(div);
-        });
+    async function cambiarUsuarioActivo() {
+      const nuevo = document.getElementById("userSelect").value;
+      state.config.usuario_activo = nuevo;
+      try {
+        await apiPatch("config_negocio?id=eq.1", { usuario_activo: nuevo });
+        setStatus(`Usuario activo: ${nuevo}`);
+      } catch (err) {
+        setStatus(`No se pudo actualizar usuario: ${err.message}`);
       }
     }
 
-    function abrirModal(tipo, item) {
-      state.itemSeleccionado = { tipo, item };
+    function renderizarVista() {
+      const main = document.getElementById("appMain");
+      if (state.tab === "caja") renderCaja(main);
+      else if (state.tab === "clientes") renderClientes(main);
+      else if (state.tab === "productos") renderProductos(main);
+      else if (state.tab === "vinilos") renderVinilos(main);
+      else if (state.tab === "proveedores") renderProveedores(main);
+      else if (state.tab === "movimientos") renderMovimientos(main);
+    }
+
+    /* ======================== 1. CAJA / VENTAS ======================== */
+    function renderCaja(main) {
+      let ventasTot = 0, retirosTot = 0, ingresosTot = 0;
+      state.movimientosCaja.forEach(m => {
+        const monto = Number(m.monto || 0);
+        if (m.tipo === "VENTA") ventasTot += monto;
+        else if (m.tipo === "RETIRO_PERSONAL") retirosTot += monto;
+        else if (m.tipo === "DEVOLUCION_INGRESO") ingresosTot += monto;
+      });
+
+      const optsClientes = [`<option value="X">X (Cliente ocasional)</option>`]
+        .concat(state.clientes.map(c => `<option value="${esc(c.nombre)}">${esc(c.nombre)}</option>`))
+        .join("");
+
+      const optsItems = [`<option value="LIBRE">Venta libre / trabajo personalizado</option>`]
+        .concat(state.productos.map(p => `<option value="P:${p.id}">[Prod] ${esc(p.nombre)} (Stock: ${Number(p.stock)})</option>`))
+        .concat(state.vinilos.map(v => `<option value="V:${v.id}">[Vinilo] ${esc(v.nombre)} (${Number(v.metros)} m)</option>`))
+        .join("");
+
+      const filtrados = state.movimientosCaja.filter(m => {
+        if (state.filtroCaja === "Ventas") return m.tipo === "VENTA";
+        if (state.filtroCaja === "Retiros") return m.tipo === "RETIRO_PERSONAL";
+        if (state.filtroCaja === "Ingresos") return m.tipo === "DEVOLUCION_INGRESO";
+        return true;
+      });
+
+      main.innerHTML = `
+        <div class="panel">
+          <div class="saldo-box">
+            <div>
+              <div class="sub" style="font-weight:700;">SALDO ACTUAL EN CAJA</div>
+              <div class="saldo-valor">${fmtMoney(state.cajaSaldo)}</div>
+              <div class="saldo-stats">Ventas: ${fmtMoney(ventasTot)} · Retiros: ${fmtMoney(retirosTot)} · Ingresos: ${fmtMoney(ingresosTot)}</div>
+            </div>
+            <div class="row-actions">
+              <button class="danger sm" onclick="abrirModalCaja('RETIRO_PERSONAL')">- Retirar dinero</button>
+              <button class="ok sm" onclick="abrirModalCaja('DEVOLUCION_INGRESO')">+ Ingresar / Devolver</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3>Registrar Venta / Pedido</h3>
+          <div class="grid-2">
+            <div class="field">
+              <label>Cliente</label>
+              <select id="vCliente">${optsClientes}</select>
+            </div>
+            <div class="field">
+              <label>Ítem</label>
+              <select id="vItem" onchange="onCambioItemVenta()">${optsItems}</select>
+            </div>
+          </div>
+          <div class="grid-3" id="vPrecioModoWrap" style="display:none;">
+            <div class="field">
+              <label>Modalidad precio</label>
+              <select id="vModoPrecio" onchange="recalcularVenta()">
+                <option value="solo">Solo</option>
+                <option value="personalizado">Personalizado</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Cantidad / Metros</label>
+              <input id="vCant" type="number" step="any" min="0.01" value="1" oninput="recalcularVenta()" />
+            </div>
+            <div class="field">
+              <label>Descuento (%)</label>
+              <input id="vDesc" type="number" step="any" min="0" max="100" value="0" oninput="recalcularVenta()" />
+            </div>
+          </div>
+          <div class="grid-2" id="vLibreExtras">
+            <div class="field">
+              <label>Cantidad</label>
+              <input id="vCantLibre" type="number" step="any" min="1" value="1" />
+            </div>
+            <div class="field">
+              <label>Descuento (%)</label>
+              <input id="vDescLibre" type="number" step="any" min="0" max="100" value="0" />
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label>Total final ($)</label>
+              <input id="vTotal" type="number" step="any" placeholder="Ej. 8500" />
+            </div>
+            <div class="field">
+              <label>Producto / Detalle</label>
+              <input id="vDetalle" type="text" placeholder="Ej. Ploteo luneta" />
+            </div>
+          </div>
+          <button style="width:100%;" onclick="registrarVenta()">Registrar Venta</button>
+        </div>
+
+        <div class="toolbar">
+          <strong style="font-size:14px;">Historial de caja:</strong>
+          <select style="width:auto;" onchange="state.filtroCaja=this.value; renderizarVista();">
+            <option value="Todos" ${state.filtroCaja === "Todos" ? "selected" : ""}>Todos</option>
+            <option value="Ventas" ${state.filtroCaja === "Ventas" ? "selected" : ""}>Ventas</option>
+            <option value="Retiros" ${state.filtroCaja === "Retiros" ? "selected" : ""}>Retiros</option>
+            <option value="Ingresos" ${state.filtroCaja === "Ingresos" ? "selected" : ""}>Ingresos</option>
+          </select>
+        </div>
+
+        ${filtrados.length === 0 ? `<div class="sub">No hay movimientos de caja registrados.</div>` : filtrados.map(m => {
+          const isVenta = m.tipo === "VENTA";
+          const isRetiro = m.tipo === "RETIRO_PERSONAL";
+          const badgeCls = isVenta ? "ok" : (isRetiro ? "danger" : "warn");
+          const labelTipo = isVenta ? "VENTA" : (isRetiro ? "RETIRO" : "INGRESO");
+          const signo = isRetiro ? "-" : "+";
+          return `
+            <div class="card">
+              <div class="info">
+                <div class="name">
+                  <span class="badge ${badgeCls}">${labelTipo}</span>
+                  <span style="color:${isRetiro ? "var(--danger-text)" : "var(--ok-text)"}">${signo}${fmtMoney(m.monto)}</span>
+                  · ${esc(m.concepto || m.detalle || "")}
+                </div>
+                <div class="sub">
+                  ${esc(m.fecha)} · Usuario: ${esc(m.usuario || "Dante")}
+                  ${m.cliente_nombre ? ` · Cliente: ${esc(m.cliente_nombre)}` : ""}
+                  ${m.detalle && m.concepto !== m.detalle ? ` · ${esc(m.detalle)}` : ""}
+                </div>
+              </div>
+            </div>
+          `;
+        }).join("")}
+      `;
+    }
+
+    function onCambioItemVenta() {
+      const val = document.getElementById("vItem").value;
+      const isLibre = val === "LIBRE";
+      document.getElementById("vPrecioModoWrap").style.display = isLibre ? "none" : "grid";
+      document.getElementById("vLibreExtras").style.display = isLibre ? "grid" : "none";
+
+      if (!isLibre) {
+        const [tipo, idStr] = val.split(":");
+        const id = Number(idStr);
+        if (tipo === "P") {
+          const p = state.productos.find(x => x.id === id);
+          if (p) document.getElementById("vDetalle").value = p.nombre;
+        } else {
+          const v = state.vinilos.find(x => x.id === id);
+          if (v) document.getElementById("vDetalle").value = v.nombre;
+        }
+        recalcularVenta();
+      }
+    }
+
+    function recalcularVenta() {
+      const val = document.getElementById("vItem").value;
+      if (val === "LIBRE") return;
+      const [tipo, idStr] = val.split(":");
+      const id = Number(idStr);
+      const cant = parseFloat(document.getElementById("vCant").value) || 0;
+      const desc = parseFloat(document.getElementById("vDesc").value) || 0;
+      const modo = document.getElementById("vModoPrecio").value;
+
+      let unit = 0;
+      if (tipo === "P") {
+        const p = state.productos.find(x => x.id === id);
+        if (p) unit = modo === "personalizado" ? Number(p.precio_personalizado || p.precio_venta || 0) : Number(p.precio_venta || 0);
+      } else {
+        const v = state.vinilos.find(x => x.id === id);
+        if (v) unit = Number(v.precio_venta || 0);
+      }
+      const subtotal = unit * cant;
+      const total = Math.max(0, subtotal * (1 - desc / 100));
+      document.getElementById("vTotal").value = total > 0 ? total.toFixed(2) : "";
+    }
+
+    async function registrarVenta() {
+      const cliente = document.getElementById("vCliente").value || "X";
+      const itemVal = document.getElementById("vItem").value;
+      const isLibre = itemVal === "LIBRE";
+      const cant = parseFloat(document.getElementById(isLibre ? "vCantLibre" : "vCant").value) || 1;
+      const desc = parseFloat(document.getElementById(isLibre ? "vDescLibre" : "vDesc").value) || 0;
+      const total = parseFloat(document.getElementById("vTotal").value);
+      const detalle = document.getElementById("vDetalle").value.trim() || "Venta";
+      const usuario = document.getElementById("userSelect").value;
+
+      if (!total || total <= 0) {
+        alert("Ingresá un total final válido mayor a 0.");
+        return;
+      }
+
+      try {
+        if (!isLibre) {
+          const [tipo, idStr] = itemVal.split(":");
+          const id = Number(idStr);
+          if (tipo === "P") {
+            const p = state.productos.find(x => x.id === id);
+            if (!p) throw new Error("Producto no encontrado");
+            if (cant > Number(p.stock)) {
+              alert(`Stock insuficiente de ${p.nombre} (disponible: ${p.stock} u).`);
+              return;
+            }
+            await apiPatch(`productos?id=eq.${id}`, { stock: Number(p.stock) - cant });
+            await apiPost("movimientos", {
+              fecha: ahoraStr(),
+              usuario,
+              tipo_item: "producto",
+              item_id: id,
+              item_nombre: p.nombre,
+              accion: "SALIDA",
+              cantidad: cant,
+              unidad: "u",
+              nota: `Venta a ${cliente}`
+            });
+          } else {
+            const v = state.vinilos.find(x => x.id === id);
+            if (!v) throw new Error("Vinilo no encontrado");
+            if (cant > Number(v.metros)) {
+              alert(`Metros insuficientes de ${v.nombre} (disponible: ${v.metros} m).`);
+              return;
+            }
+            await apiPatch(`vinilos?id=eq.${id}`, { metros: Number(v.metros) - cant });
+            await apiPost("movimientos", {
+              fecha: ahoraStr(),
+              usuario,
+              tipo_item: "vinilo",
+              item_id: id,
+              item_nombre: v.nombre,
+              accion: "SALIDA",
+              cantidad: cant,
+              unidad: "m",
+              nota: `Venta a ${cliente}`
+            });
+          }
+        }
+
+        const concepto = desc > 0 ? `${detalle} (Desc. ${desc}%)` : detalle;
+        await apiPost("movimientos_caja", {
+          fecha: ahoraStr(),
+          usuario,
+          tipo: "VENTA",
+          monto: total,
+          concepto,
+          detalle,
+          cliente_nombre: cliente
+        });
+
+        const nuevoSaldo = state.cajaSaldo + total;
+        await apiPost("caja", { id: 1, saldo: nuevoSaldo }, { "Prefer": "resolution=merge-duplicates,return=representation" });
+
+        await cargarTodo();
+        alert("Venta registrada correctamente.");
+      } catch (err) {
+        alert(`Error al registrar venta: ${err.message}`);
+      }
+    }
+
+    function abrirModalCaja(tipo) {
+      const esRetiro = tipo === "RETIRO_PERSONAL";
+      abrirModal(`
+        <h3>${esRetiro ? "Retirar dinero de caja" : "Ingresar / Devolver dinero"}</h3>
+        <div class="sub">Saldo disponible: <strong>${fmtMoney(state.cajaSaldo)}</strong></div>
+        <div class="field">
+          <label>Monto ($)</label>
+          <input id="mCajaMonto" type="number" step="any" min="0.01" placeholder="Ej. 5000" />
+        </div>
+        <div class="field">
+          <label>${esRetiro ? "Motivo del retiro" : "Motivo del ingreso / devolución"}</label>
+          <input id="mCajaConcepto" type="text" placeholder="${esRetiro ? "Ej. Gasto personal / compra insumos" : "Ej. Cambio / devolución"}" />
+        </div>
+        <div class="field">
+          <label>Detalle adicional (opcional)</label>
+          <input id="mCajaDetalle" type="text" />
+        </div>
+        <div class="modal-actions">
+          <button class="secondary" onclick="cerrarModal()">Cancelar</button>
+          <button class="${esRetiro ? "danger" : "ok"}" onclick="guardarMovCaja('${tipo}')">Confirmar</button>
+        </div>
+      `);
+    }
+
+    async function guardarMovCaja(tipo) {
+      const monto = parseFloat(document.getElementById("mCajaMonto").value);
+      const concepto = document.getElementById("mCajaConcepto").value.trim() || (tipo === "RETIRO_PERSONAL" ? "Retiro personal" : "Ingreso a caja");
+      const detalle = document.getElementById("mCajaDetalle").value.trim();
+      const usuario = document.getElementById("userSelect").value;
+
+      if (!monto || monto <= 0) {
+        alert("Ingresá un monto mayor a 0.");
+        return;
+      }
+      if (tipo === "RETIRO_PERSONAL" && monto > state.cajaSaldo) {
+        alert(`No podés retirar más del saldo disponible (${fmtMoney(state.cajaSaldo)}).`);
+        return;
+      }
+
+      const nuevoSaldo = tipo === "RETIRO_PERSONAL" ? state.cajaSaldo - monto : state.cajaSaldo + monto;
+
+      try {
+        await apiPost("movimientos_caja", {
+          fecha: ahoraStr(),
+          usuario,
+          tipo,
+          monto,
+          concepto,
+          detalle,
+          cliente_nombre: ""
+        });
+        await apiPost("caja", { id: 1, saldo: nuevoSaldo }, { "Prefer": "resolution=merge-duplicates,return=representation" });
+        cerrarModal();
+        await cargarTodo();
+      } catch (err) {
+        alert(`Error en caja: ${err.message}`);
+      }
+    }
+
+    /* ======================== 2. CLIENTES ======================== */
+    function renderClientes(main) {
+      const q = state.filtro.toLowerCase();
+      const items = state.clientes.filter(c =>
+        `${c.nombre || ""} ${c.telefono || ""} ${c.instagram || ""} ${c.notas || ""}`.toLowerCase().includes(q)
+      );
+
+      main.innerHTML = `
+        <div class="toolbar">
+          <input type="search" placeholder="Buscar cliente por nombre, tel o IG..." value="${esc(state.filtro)}" oninput="state.filtro=this.value; renderizarVista();" />
+          <button onclick="abrirModalCliente()">+ Nuevo</button>
+        </div>
+        ${items.length === 0 ? `<div class="sub">No hay clientes cargados.</div>` : items.map(c => {
+          const compras = state.movimientosCaja.filter(m => m.tipo === "VENTA" && (m.cliente_nombre || "").toLowerCase() === (c.nombre || "").toLowerCase());
+          const gastado = compras.reduce((acc, x) => acc + Number(x.monto || 0), 0);
+          return `
+            <div class="card">
+              <div class="info">
+                <div class="name">${esc(c.nombre)}</div>
+                <div class="sub">
+                  Tel: ${esc(c.telefono || "—")} · IG: ${esc(c.instagram || "—")}
+                  ${c.notas ? `<br/>Nota: ${esc(c.notas)}` : ""}
+                </div>
+                <div class="stock">Compras: ${compras.length} · Total: ${fmtMoney(gastado)}</div>
+              </div>
+              <div class="card-actions">
+                <button class="secondary sm" onclick="abrirModalCliente(${c.id})">Editar</button>
+                <button class="danger sm" onclick="eliminarRegistro('clientes', ${c.id}, '${esc(c.nombre)}')">Borrar</button>
+              </div>
+            </div>
+          `;
+        }).join("")}
+      `;
+    }
+
+    function abrirModalCliente(id = null) {
+      const c = id ? state.clientes.find(x => x.id === id) : null;
+      abrirModal(`
+        <h3>${c ? "Editar cliente" : "Nuevo cliente"}</h3>
+        <div class="field"><label>Nombre *</label><input id="cNombre" value="${esc(c?.nombre || "")}" /></div>
+        <div class="field"><label>Teléfono / WhatsApp</label><input id="cTel" value="${esc(c?.telefono || "")}" /></div>
+        <div class="field"><label>Instagram</label><input id="cIg" value="${esc(c?.instagram || "")}" /></div>
+        <div class="field"><label>Notas</label><input id="cNotas" value="${esc(c?.notas || "")}" /></div>
+        <div class="modal-actions">
+          <button class="secondary" onclick="cerrarModal()">Cancelar</button>
+          <button onclick="guardarCliente(${id || "null"})">Guardar</button>
+        </div>
+      `);
+    }
+
+    async function guardarCliente(id) {
+      const payload = {
+        nombre: document.getElementById("cNombre").value.trim(),
+        telefono: document.getElementById("cTel").value.trim(),
+        instagram: document.getElementById("cIg").value.trim(),
+        notas: document.getElementById("cNotas").value.trim()
+      };
+      if (!payload.nombre) {
+        alert("El nombre del cliente es obligatorio.");
+        return;
+      }
+      try {
+        if (id) await apiPatch(`clientes?id=eq.${id}`, payload);
+        else await apiPost("clientes", payload);
+        cerrarModal();
+        await cargarTodo();
+      } catch (err) {
+        alert(`Error al guardar cliente: ${err.message}`);
+      }
+    }
+
+    /* ======================== 3. PRODUCTOS ======================== */
+    function renderProductos(main) {
+      const q = state.filtro.toLowerCase();
+      const items = state.productos.filter(p => `${p.nombre} ${p.proveedor || ""}`.toLowerCase().includes(q));
+
+      main.innerHTML = `
+        <div class="toolbar">
+          <input type="search" placeholder="Buscar producto o proveedor..." value="${esc(state.filtro)}" oninput="state.filtro=this.value; renderizarVista();" />
+          <button onclick="abrirModalProducto()">+ Nuevo</button>
+        </div>
+        ${items.length === 0 ? `<div class="sub">No hay productos cargados.</div>` : items.map(p => {
+          const low = Number(p.stock) <= Number(p.stock_minimo);
+          return `
+            <div class="card ${low ? "low" : ""}">
+              ${p.foto_url ? `<img class="thumb" src="${esc(p.foto_url)}" alt="" />` : `<div class="thumb"></div>`}
+              <div class="info">
+                <div class="name">${esc(p.nombre)} ${low ? "· [STOCK BAJO]" : ""}</div>
+                <div class="sub">Prov: ${esc(p.proveedor || "—")} · Costo: ${fmtMoney(p.costo)} · Solo: ${fmtMoney(p.precio_venta)} · Pers: ${fmtMoney(p.precio_personalizado)}</div>
+                <div class="stock ${low ? "low" : ""}">Stock: ${Number(p.stock)} u (Mín: ${Number(p.stock_minimo)} u)</div>
+              </div>
+              <div class="card-actions">
+                <button class="sm" onclick="abrirModalStock('producto', ${p.id})">Mover</button>
+                <button class="secondary sm" onclick="abrirModalProducto(${p.id})">Editar</button>
+                <button class="danger sm" onclick="eliminarRegistro('productos', ${p.id}, '${esc(p.nombre)}')">Borrar</button>
+              </div>
+            </div>
+          `;
+        }).join("")}
+      `;
+    }
+
+    function abrirModalProducto(id = null) {
+      const p = id ? state.productos.find(x => x.id === id) : null;
+      const provOpts = [`<option value="">Sin proveedor</option>`]
+        .concat(state.proveedores.map(pr => `<option value="${esc(pr.nombre)}" ${p?.proveedor === pr.nombre ? "selected" : ""}>${esc(pr.nombre)}</option>`))
+        .join("");
+
+      abrirModal(`
+        <h3>${p ? "Editar producto" : "Nuevo producto"}</h3>
+        <div class="field"><label>Nombre *</label><input id="pNombre" value="${esc(p?.nombre || "")}" /></div>
+        <div class="field"><label>Proveedor</label><select id="pProv">${provOpts}</select></div>
+        <div class="grid-2">
+          <div class="field"><label>Stock actual</label><input id="pStock" type="number" step="any" value="${p ? Number(p.stock) : 0}" /></div>
+          <div class="field"><label>Stock mínimo</label><input id="pMin" type="number" step="any" value="${p ? Number(p.stock_minimo) : 1}" /></div>
+        </div>
+        <div class="grid-3">
+          <div class="field"><label>Costo ($)</label><input id="pCosto" type="number" step="any" value="${p ? Number(p.costo || 0) : 0}" /></div>
+          <div class="field"><label>Venta solo ($)</label><input id="pVenta" type="number" step="any" value="${p ? Number(p.precio_venta || 0) : 0}" /></div>
+          <div class="field"><label>Personalizado ($)</label><input id="pPers" type="number" step="any" value="${p ? Number(p.precio_personalizado || 0) : 0}" /></div>
+        </div>
+        <div class="field"><label>URL de foto (opcional)</label><input id="pFoto" value="${esc(p?.foto_url || "")}" /></div>
+        <div class="modal-actions">
+          <button class="secondary" onclick="cerrarModal()">Cancelar</button>
+          <button onclick="guardarProducto(${id || "null"})">Guardar</button>
+        </div>
+      `);
+    }
+
+    async function guardarProducto(id) {
+      const payload = {
+        nombre: document.getElementById("pNombre").value.trim(),
+        proveedor: document.getElementById("pProv").value,
+        stock: parseFloat(document.getElementById("pStock").value) || 0,
+        stock_minimo: parseFloat(document.getElementById("pMin").value) || 0,
+        costo: parseFloat(document.getElementById("pCosto").value) || 0,
+        precio_venta: parseFloat(document.getElementById("pVenta").value) || 0,
+        precio_personalizado: parseFloat(document.getElementById("pPers").value) || 0,
+        foto_url: document.getElementById("pFoto").value.trim()
+      };
+      if (!payload.nombre) {
+        alert("El nombre del producto es obligatorio.");
+        return;
+      }
+      try {
+        if (id) await apiPatch(`productos?id=eq.${id}`, payload);
+        else await apiPost("productos", payload);
+        cerrarModal();
+        await cargarTodo();
+      } catch (err) {
+        alert(`Error al guardar producto: ${err.message}`);
+      }
+    }
+
+    /* ======================== 4. VINILOS ======================== */
+    function renderVinilos(main) {
+      const q = state.filtro.toLowerCase();
+      const items = state.vinilos.filter(v => `${v.nombre} ${v.marca || ""} ${v.modelo || ""} ${v.proveedor || ""}`.toLowerCase().includes(q));
+
+      main.innerHTML = `
+        <div class="toolbar">
+          <input type="search" placeholder="Buscar vinilo, marca, modelo..." value="${esc(state.filtro)}" oninput="state.filtro=this.value; renderizarVista();" />
+          <button onclick="abrirModalVinilo()">+ Nuevo</button>
+        </div>
+        ${items.length === 0 ? `<div class="sub">No hay vinilos cargados.</div>` : items.map(v => {
+          const low = Number(v.metros) <= Number(v.metros_minimo);
+          const marcaMod = [v.marca, v.modelo].filter(Boolean).join(" / ");
+          return `
+            <div class="card ${low ? "low" : ""}">
+              ${v.foto_url ? `<img class="thumb" src="${esc(v.foto_url)}" alt="" />` : `<div class="thumb"></div>`}
+              <div class="info">
+                <div class="name">${esc(v.nombre)} ${marcaMod ? `[${esc(marcaMod)}]` : ""} ${low ? "· [STOCK BAJO]" : ""}</div>
+                <div class="sub">Prov: ${esc(v.proveedor || "—")} · Costo/m: ${fmtMoney(v.costo)} · Venta/m: ${fmtMoney(v.precio_venta)}</div>
+                <div class="stock ${low ? "low" : ""}">Disponible: ${Number(v.metros)} m (Mín: ${Number(v.metros_minimo)} m)</div>
+              </div>
+              <div class="card-actions">
+                <button class="sm" onclick="abrirModalStock('vinilo', ${v.id})">Mover</button>
+                <button class="secondary sm" onclick="abrirModalVinilo(${v.id})">Editar</button>
+                <button class="danger sm" onclick="eliminarRegistro('vinilos', ${v.id}, '${esc(v.nombre)}')">Borrar</button>
+              </div>
+            </div>
+          `;
+        }).join("")}
+      `;
+    }
+
+    function abrirModalVinilo(id = null) {
+      const v = id ? state.vinilos.find(x => x.id === id) : null;
+      const provOpts = [`<option value="">Sin proveedor</option>`]
+        .concat(state.proveedores.map(pr => `<option value="${esc(pr.nombre)}" ${v?.proveedor === pr.nombre ? "selected" : ""}>${esc(pr.nombre)}</option>`))
+        .join("");
+
+      abrirModal(`
+        <h3>${v ? "Editar vinilo" : "Nuevo vinilo"}</h3>
+        <div class="field"><label>Color / Nombre *</label><input id="vNombre" value="${esc(v?.nombre || "")}" /></div>
+        <div class="grid-2">
+          <div class="field"><label>Marca</label><input id="vMarca" value="${esc(v?.marca || "")}" placeholder="Ej. McCal / Oracal" /></div>
+          <div class="field"><label>Modelo / Serie</label><input id="vModelo" value="${esc(v?.modelo || "")}" placeholder="Ej. Serie 1000" /></div>
+        </div>
+        <div class="field"><label>Proveedor</label><select id="vProv">${provOpts}</select></div>
+        <div class="grid-2">
+          <div class="field"><label>Metros disponibles</label><input id="vMetros" type="number" step="any" value="${v ? Number(v.metros) : 0}" /></div>
+          <div class="field"><label>Mínimo alerta (m)</label><input id="vMin" type="number" step="any" value="${v ? Number(v.metros_minimo) : 1}" /></div>
+        </div>
+        <div class="grid-2">
+          <div class="field"><label>Costo por metro ($)</label><input id="vCosto" type="number" step="any" value="${v ? Number(v.costo || 0) : 0}" /></div>
+          <div class="field"><label>Venta por metro ($)</label><input id="vVenta" type="number" step="any" value="${v ? Number(v.precio_venta || 0) : 0}" /></div>
+        </div>
+        <div class="field"><label>URL de foto (opcional)</label><input id="vFoto" value="${esc(v?.foto_url || "")}" /></div>
+        <div class="modal-actions">
+          <button class="secondary" onclick="cerrarModal()">Cancelar</button>
+          <button onclick="guardarVinilo(${id || "null"})">Guardar</button>
+        </div>
+      `);
+    }
+
+    async function guardarVinilo(id) {
+      const payload = {
+        nombre: document.getElementById("vNombre").value.trim(),
+        marca: document.getElementById("vMarca").value.trim(),
+        modelo: document.getElementById("vModelo").value.trim(),
+        proveedor: document.getElementById("vProv").value,
+        metros: parseFloat(document.getElementById("vMetros").value) || 0,
+        metros_minimo: parseFloat(document.getElementById("vMin").value) || 0,
+        costo: parseFloat(document.getElementById("vCosto").value) || 0,
+        precio_venta: parseFloat(document.getElementById("vVenta").value) || 0,
+        foto_url: document.getElementById("vFoto").value.trim()
+      };
+      if (!payload.nombre) {
+        alert("El nombre/color del vinilo es obligatorio.");
+        return;
+      }
+      try {
+        if (id) await apiPatch(`vinilos?id=eq.${id}`, payload);
+        else await apiPost("vinilos", payload);
+        cerrarModal();
+        await cargarTodo();
+      } catch (err) {
+        alert(`Error al guardar vinilo: ${err.message}`);
+      }
+    }
+
+    /* ======================== MOVIMIENTO DE STOCK ======================== */
+    function abrirModalStock(tipo, id) {
+      const item = tipo === "producto" ? state.productos.find(x => x.id === id) : state.vinilos.find(x => x.id === id);
+      if (!item) return;
       const actual = tipo === "producto" ? Number(item.stock) : Number(item.metros);
       const unidad = tipo === "producto" ? "u" : "m";
-      document.getElementById("movTitle").textContent = item.nombre;
-      document.getElementById("movSub").textContent = `Actual: ${actual} ${unidad} · Responsable: ${document.getElementById("userSelect").value}`;
-      document.getElementById("movCantidad").value = "";
-      document.getElementById("movNota").value = "";
-      document.getElementById("movModal").classList.add("open");
+
+      abrirModal(`
+        <h3>Mover: ${esc(item.nombre)}</h3>
+        <div class="sub">Actual: ${actual} ${unidad} · Usuario: ${esc(document.getElementById("userSelect").value)}</div>
+        <div class="field">
+          <label>Tipo de movimiento</label>
+          <select id="movAccion">
+            <option value="SALIDA">Salida / Corte / Consumo</option>
+            <option value="INGRESO">Ingreso / Reposición</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Cantidad (${unidad})</label>
+          <input id="movCantidad" type="number" step="any" min="0.01" placeholder="Ej. 2 o 1.5" />
+        </div>
+        <div class="field">
+          <label>Nota (opcional)</label>
+          <input id="movNota" type="text" placeholder="Ej. Reposición rollo" />
+        </div>
+        <div class="modal-actions">
+          <button class="secondary" onclick="cerrarModal()">Cancelar</button>
+          <button onclick="guardarMovimientoStock('${tipo}', ${id})">Confirmar</button>
+        </div>
+      `);
     }
 
-    function cerrarModal() {
-      document.getElementById("movModal").classList.remove("open");
-      state.itemSeleccionado = null;
-    }
+    async function guardarMovimientoStock(tipo, id) {
+      const item = tipo === "producto" ? state.productos.find(x => x.id === id) : state.vinilos.find(x => x.id === id);
+      if (!item) return;
 
-    async function guardarMovimiento() {
-      if (!state.itemSeleccionado) return;
-      const { tipo, item } = state.itemSeleccionado;
       const accion = document.getElementById("movAccion").value;
       const cant = parseFloat(document.getElementById("movCantidad").value);
       const nota = document.getElementById("movNota").value.trim();
@@ -433,20 +1129,14 @@
       const nuevoValor = accion === "SALIDA" ? actual - cant : actual + cant;
 
       try {
-        if (tipo === "producto") {
-          await apiPatch(`productos?id=eq.${item.id}`, { stock: nuevoValor });
-        } else {
-          await apiPatch(`vinilos?id=eq.${item.id}`, { metros: nuevoValor });
-        }
-
-        const ahora = new Date();
-        const fechaFmt = `${ahora.getFullYear()}-${String(ahora.getMonth()+1).padStart(2,"0")}-${String(ahora.getDate()).padStart(2,"0")} ${String(ahora.getHours()).padStart(2,"0")}:${String(ahora.getMinutes()).padStart(2,"0")}`;
+        if (tipo === "producto") await apiPatch(`productos?id=eq.${id}`, { stock: nuevoValor });
+        else await apiPatch(`vinilos?id=eq.${id}`, { metros: nuevoValor });
 
         await apiPost("movimientos", {
-          fecha: fechaFmt,
+          fecha: ahoraStr(),
           usuario,
           tipo_item: tipo,
-          item_id: item.id,
+          item_id: id,
           item_nombre: item.nombre,
           accion,
           cantidad: cant,
@@ -459,6 +1149,173 @@
       } catch (err) {
         alert(`Error al guardar movimiento: ${err.message}`);
       }
+    }
+
+    /* ======================== 5. PROVEEDORES ======================== */
+    function renderProveedores(main) {
+      const q = state.filtro.toLowerCase();
+      const items = state.proveedores.filter(pr => `${pr.nombre || ""} ${pr.contacto || ""} ${pr.rubro || ""}`.toLowerCase().includes(q));
+
+      main.innerHTML = `
+        <div class="toolbar">
+          <input type="search" placeholder="Buscar proveedor..." value="${esc(state.filtro)}" oninput="state.filtro=this.value; renderizarVista();" />
+          <button onclick="abrirModalProveedor()">+ Nuevo</button>
+        </div>
+        ${items.length === 0 ? `<div class="sub">No hay proveedores cargados.</div>` : items.map(pr => `
+          <div class="card">
+            <div class="info">
+              <div class="name">${esc(pr.nombre)}</div>
+              <div class="sub">
+                Rubro: ${esc(pr.rubro || "—")} · Contacto: ${esc(pr.contacto || "—")}
+                ${pr.notas ? `<br/>Nota: ${esc(pr.notas)}` : ""}
+              </div>
+            </div>
+            <div class="card-actions">
+              <button class="secondary sm" onclick="abrirModalProveedor(${pr.id})">Editar</button>
+              <button class="danger sm" onclick="eliminarRegistro('proveedores', ${pr.id}, '${esc(pr.nombre)}')">Borrar</button>
+            </div>
+          </div>
+        `).join("")}
+      `;
+    }
+
+    function abrirModalProveedor(id = null) {
+      const pr = id ? state.proveedores.find(x => x.id === id) : null;
+      abrirModal(`
+        <h3>${pr ? "Editar proveedor" : "Nuevo proveedor"}</h3>
+        <div class="field"><label>Nombre *</label><input id="prNombre" value="${esc(pr?.nombre || "")}" /></div>
+        <div class="field"><label>Rubro</label><input id="prRubro" value="${esc(pr?.rubro || "")}" placeholder="Ej. Vinilos / Insumos sublimación" /></div>
+        <div class="field"><label>Teléfono / Web / Contacto</label><input id="prContacto" value="${esc(pr?.contacto || "")}" /></div>
+        <div class="field"><label>Notas</label><input id="prNotas" value="${esc(pr?.notas || "")}" /></div>
+        <div class="modal-actions">
+          <button class="secondary" onclick="cerrarModal()">Cancelar</button>
+          <button onclick="guardarProveedor(${id || "null"})">Guardar</button>
+        </div>
+      `);
+    }
+
+    async function guardarProveedor(id) {
+      const payload = {
+        nombre: document.getElementById("prNombre").value.trim(),
+        rubro: document.getElementById("prRubro").value.trim(),
+        contacto: document.getElementById("prContacto").value.trim(),
+        notas: document.getElementById("prNotas").value.trim()
+      };
+      if (!payload.nombre) {
+        alert("El nombre del proveedor es obligatorio.");
+        return;
+      }
+      try {
+        if (id) await apiPatch(`proveedores?id=eq.${id}`, payload);
+        else await apiPost("proveedores", payload);
+        cerrarModal();
+        await cargarTodo();
+      } catch (err) {
+        alert(`Error al guardar proveedor: ${err.message}`);
+      }
+    }
+
+    /* ======================== 6. MOVIMIENTOS STOCK ======================== */
+    function renderMovimientos(main) {
+      main.innerHTML = state.movimientos.length === 0
+        ? `<div class="sub">No hay movimientos de stock registrados.</div>`
+        : state.movimientos.map(m => {
+          const isOut = m.accion === "SALIDA";
+          return `
+            <div class="card">
+              <div class="info">
+                <div class="name" style="color:${isOut ? "var(--danger-text)" : "var(--ok-text)"}">
+                  ${isOut ? "-" : "+"}${Number(m.cantidad)} ${esc(m.unidad)} · ${esc(m.item_nombre)}
+                </div>
+                <div class="sub">${esc(m.fecha)} · Usuario: ${esc(m.usuario || "Dante")} ${m.nota ? `· ${esc(m.nota)}` : ""}</div>
+              </div>
+            </div>
+          `;
+        }).join("");
+    }
+
+    /* ======================== ELIMINAR GENÉRICO ======================== */
+    async function eliminarRegistro(tabla, id, nombre) {
+      if (!confirm(`¿Seguro que querés eliminar "${nombre}"?`)) return;
+      try {
+        await apiDelete(`${tabla}?id=eq.${id}`);
+        await cargarTodo();
+      } catch (err) {
+        alert(`Error al eliminar: ${err.message}`);
+      }
+    }
+
+    /* ======================== USUARIOS Y CONFIG NEGOCIO ======================== */
+    function abrirModalUsuarios() {
+      const lista = state.config.usuarios_json.join(", ");
+      abrirModal(`
+        <h3>Editar usuarios</h3>
+        <div class="sub">Escribí los nombres separados por coma.</div>
+        <div class="field">
+          <label>Usuarios del sistema</label>
+          <input id="cfgUsers" value="${esc(lista)}" />
+        </div>
+        <div class="modal-actions">
+          <button class="secondary" onclick="cerrarModal()">Cancelar</button>
+          <button onclick="guardarUsuarios()">Guardar</button>
+        </div>
+      `);
+    }
+
+    async function guardarUsuarios() {
+      const raw = document.getElementById("cfgUsers").value;
+      const arr = raw.split(",").map(s => s.trim()).filter(Boolean);
+      if (!arr.length) {
+        alert("Ingresá al menos un usuario.");
+        return;
+      }
+      const activo = arr.includes(state.config.usuario_activo) ? state.config.usuario_activo : arr[0];
+      try {
+        await apiPatch("config_negocio?id=eq.1", { usuarios_json: arr, usuario_activo: activo });
+        cerrarModal();
+        await cargarTodo();
+      } catch (err) {
+        alert(`Error al guardar usuarios: ${err.message}`);
+      }
+    }
+
+    function abrirModalConfig() {
+      abrirModal(`
+        <h3>Configurar negocio</h3>
+        <div class="field"><label>Nombre del negocio</label><input id="cfgNombre" value="${esc(state.config.nombre_negocio)}" /></div>
+        <div class="field"><label>Instagram</label><input id="cfgInsta" value="${esc(state.config.instagram)}" placeholder="@0800creaciones" /></div>
+        <div class="field"><label>URL del logo</label><input id="cfgLogo" value="${esc(state.config.logo_url || state.config.logo_path)}" placeholder="https://..." /></div>
+        <div class="modal-actions">
+          <button class="secondary" onclick="cerrarModal()">Cancelar</button>
+          <button onclick="guardarConfigNegocio()">Guardar</button>
+        </div>
+      `);
+    }
+
+    async function guardarConfigNegocio() {
+      const nombre = document.getElementById("cfgNombre").value.trim() || "0800 Creaciones";
+      const insta = document.getElementById("cfgInsta").value.trim();
+      const logo = document.getElementById("cfgLogo").value.trim();
+      try {
+        await apiPost(
+          "config_negocio",
+          { id: 1, nombre_negocio: nombre, instagram: insta, logo_url: logo, logo_path: logo },
+          { "Prefer": "resolution=merge-duplicates,return=representation" }
+        );
+        cerrarModal();
+        await cargarTodo();
+      } catch (err) {
+        alert(`Error al guardar configuración: ${err.message}`);
+      }
+    }
+
+    function abrirModal(html) {
+      document.getElementById("modalContent").innerHTML = html;
+      document.getElementById("genericModal").classList.add("open");
+    }
+
+    function cerrarModal() {
+      document.getElementById("genericModal").classList.remove("open");
     }
 
     cargarTodo();
